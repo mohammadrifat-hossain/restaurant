@@ -1,0 +1,6 @@
+{
+  "name": "Maison Levain",
+  "description": "An interactive walk through Maison Levain, a photoreal Paris bakery with live dollhouse switches, smooth walkthrough clips, product pins, minimap, and order box.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

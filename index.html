@@ -1,0 +1,3350 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Maison Levain</title>
+  <meta name="description" content="An interactive walk through Maison Levain, a photoreal Paris bakery with live dollhouse switches, smooth walkthrough clips, product pins, minimap, and order box." />
+  <meta property="og:title" content="Maison Levain" />
+  <meta property="og:description" content="An interactive walk through Maison Levain, a photoreal Paris bakery with live dollhouse switches, smooth walkthrough clips, product pins, minimap, and order box." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Figtree:wght@300..900&display=swap" />
+  <style>
+    :root {
+      --cream: #FBF4E2;
+      --butter: #F1D58A;
+      --paper: #F4E9CF;
+      --cocoa: #5A3418;
+      --ink: #2A1C12;
+      --line: rgba(90, 52, 24, .22);
+      --card: rgba(251, 244, 226, .95);
+      --tint: rgba(90, 52, 24, .1);
+      --track-off: rgba(90, 52, 24, .22);
+      --u: clamp(.86px, min(100vw / 1440, 100vh / 800), 1.35px);
+      --ease: cubic-bezier(.2, .7, .2, 1);
+      --r-card: calc(16 * var(--u));
+      --r-pill: 99px;
+      --sw-count: 5;
+    }
+
+    @media (max-width: 820px) {
+      :root {
+        --u: clamp(.9px, 100vw / 400, 1.3px);
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: 'Figtree', system-ui, -apple-system, sans-serif;
+      font-weight: 500;
+      font-size: 16px;
+      line-height: 1.35;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+      -webkit-user-select: none;
+      position: fixed;
+      inset: 0;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 0;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button:focus-visible,
+    a:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 2.5px solid var(--cocoa);
+      outline-offset: 3px;
+    }
+
+    body.walk .logo:focus-visible,
+    body.walk .minimap:focus-visible {
+      outline-color: var(--cream);
+    }
+
+    .d {
+      font-family: 'Archivo', sans-serif;
+      font-weight: 900;
+      font-stretch: 65%;
+      font-variation-settings: 'wdth' 65, 'wght' 900;
+      text-transform: uppercase;
+      line-height: .9;
+      letter-spacing: -.005em;
+    }
+
+    .l {
+      font-family: 'Archivo', sans-serif;
+      font-weight: 800;
+      font-stretch: 92%;
+      font-variation-settings: 'wdth' 92, 'wght' 800;
+    }
+
+    /* Layer 1: Canvas */
+    #scene {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+      touch-action: none;
+      cursor: grab;
+    }
+    #scene.grabbing {
+      cursor: grabbing;
+    }
+
+    /* Layer 2: Shade */
+    .shade {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .5s var(--ease);
+      background:
+        radial-gradient(52% 88% at 0% 72%, rgba(38, 20, 8, .74) 0%, rgba(38, 20, 8, .4) 45%, rgba(38, 20, 8, 0) 100%),
+        linear-gradient(to bottom, rgba(38, 20, 8, .5) 0%, rgba(38, 20, 8, 0) 24%),
+        linear-gradient(to top, rgba(38, 20, 8, .36) 0%, rgba(38, 20, 8, 0) 20%);
+    }
+    body.walk .shade {
+      opacity: 1;
+    }
+
+    /* Layer 3: Pins */
+    #pins {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .pin {
+      position: absolute;
+      left: 0;
+      top: 0;
+      pointer-events: auto;
+      opacity: 0;
+      transition: opacity .28s var(--ease);
+      will-change: transform, opacity;
+      z-index: 4;
+    }
+    .pin.vis {
+      opacity: 1;
+    }
+    .pin.open {
+      z-index: 8;
+    }
+
+    .pin-tag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: calc(32 * var(--u));
+      padding: 0 calc(14 * var(--u));
+      border-radius: var(--r-pill);
+      background: var(--cream);
+      color: var(--cocoa);
+      font-size: calc(13.5 * var(--u));
+      white-space: nowrap;
+      box-shadow: 0 calc(3 * var(--u)) calc(14 * var(--u)) rgba(60, 34, 14, .22);
+      transform: translate(-50%, -50%);
+      transition: background .22s var(--ease), color .22s var(--ease), transform .22s var(--ease);
+    }
+    .pin-tag:hover,
+    .pin-tag:focus-visible {
+      background: var(--cocoa);
+      color: var(--cream);
+      transform: translate(-50%, -50%) scale(1.04);
+    }
+
+    .pin-dot-wrap {
+      transform: translate(-50%, -50%);
+      position: relative;
+      width: 44px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .pin-dot-btn {
+      width: 44px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+    }
+
+    .pin-dot-circle {
+      width: calc(26 * var(--u));
+      height: calc(26 * var(--u));
+      min-width: 22px;
+      min-height: 22px;
+      border-radius: 50%;
+      background: var(--cream);
+      box-shadow: 0 calc(2 * var(--u)) calc(12 * var(--u)) rgba(30, 16, 6, .45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform .25s var(--ease);
+    }
+    .pin-dot-circle::after {
+      content: '';
+      width: calc(9 * var(--u));
+      height: calc(9 * var(--u));
+      min-width: 7px;
+      min-height: 7px;
+      border-radius: 50%;
+      background: var(--cocoa);
+    }
+    .pin-dot-btn:hover .pin-dot-circle,
+    .pin.open .pin-dot-circle {
+      transform: scale(1.22);
+    }
+
+    .pop-card {
+      position: absolute;
+      width: calc(268 * var(--u));
+      padding: calc(18 * var(--u)) calc(20 * var(--u));
+      border-radius: var(--r-card);
+      background: var(--cream);
+      color: var(--ink);
+      box-shadow: 0 calc(10 * var(--u)) calc(34 * var(--u)) rgba(30, 16, 6, .28);
+      pointer-events: none;
+      opacity: 0;
+      transform: scale(.92);
+      transition: opacity .26s var(--ease), transform .35s var(--ease);
+      z-index: 9;
+      text-align: left;
+    }
+    .pin.open .pop-card {
+      pointer-events: auto;
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* Default: up and to the right */
+    .pop-card.pos-ur {
+      left: calc(18 * var(--u));
+      bottom: calc(18 * var(--u));
+      transform-origin: left bottom;
+    }
+    .pop-card.pos-ul {
+      right: calc(18 * var(--u));
+      bottom: calc(18 * var(--u));
+      transform-origin: right bottom;
+    }
+    .pop-card.pos-dr {
+      left: calc(18 * var(--u));
+      top: calc(18 * var(--u));
+      transform-origin: left top;
+    }
+    .pop-card.pos-dl {
+      right: calc(18 * var(--u));
+      top: calc(18 * var(--u));
+      transform-origin: right top;
+    }
+
+    .pop-title {
+      font-size: calc(31 * var(--u));
+      font-stretch: 69%;
+      font-variation-settings: 'wdth' 69, 'wght' 900;
+      color: var(--cocoa);
+      margin-bottom: calc(8 * var(--u));
+    }
+    .pop-text {
+      font-size: calc(15.5 * var(--u));
+      line-height: 1.32;
+      color: var(--ink);
+    }
+    .pop-row {
+      margin-top: calc(14 * var(--u));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: calc(10 * var(--u));
+    }
+    .pop-price {
+      font-size: calc(22 * var(--u));
+      color: var(--cocoa);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: calc(38 * var(--u));
+      padding: 0 calc(18 * var(--u));
+      border-radius: var(--r-pill);
+      background: var(--cocoa);
+      color: var(--cream);
+      font-size: calc(14.5 * var(--u));
+      white-space: nowrap;
+      transition: background .2s var(--ease), transform .18s var(--ease), opacity .2s var(--ease);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--ink);
+    }
+    .btn-primary:disabled {
+      opacity: .58;
+      cursor: not-allowed;
+    }
+
+    /* Layer 4: Interface */
+    #ui {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+    }
+    #ui > * {
+      pointer-events: auto;
+    }
+
+    /* Logo */
+    .logo {
+      position: fixed;
+      left: calc(40 * var(--u));
+      top: calc(26 * var(--u));
+      font-size: calc(34 * var(--u));
+      font-stretch: 72%;
+      font-variation-settings: 'wdth' 72, 'wght' 900;
+      color: var(--cocoa);
+      transition: color .45s var(--ease), text-shadow .45s var(--ease), opacity .2s var(--ease);
+      z-index: 6;
+      line-height: .9;
+      white-space: nowrap;
+    }
+    .logo:hover {
+      opacity: .85;
+    }
+    body.walk .logo {
+      color: var(--cream);
+      text-shadow: 0 2px 22px rgba(30, 16, 6, .55);
+    }
+
+    /* View Tabs */
+    .tabs {
+      position: fixed;
+      left: 50%;
+      top: calc(22 * var(--u));
+      transform: translateX(-50%);
+      height: calc(44 * var(--u));
+      padding: calc(4 * var(--u));
+      border-radius: var(--r-pill);
+      background: var(--card);
+      display: flex;
+      align-items: center;
+      gap: calc(2 * var(--u));
+      box-shadow: 0 calc(3 * var(--u)) calc(18 * var(--u)) rgba(60, 34, 14, .12);
+      z-index: 6;
+    }
+    .tab-btn {
+      height: 100%;
+      padding: 0 calc(22 * var(--u));
+      border-radius: var(--r-pill);
+      font-size: calc(14.5 * var(--u));
+      color: var(--cocoa);
+      white-space: nowrap;
+      transition: background .25s var(--ease), color .25s var(--ease);
+    }
+    .tab-btn:hover:not([aria-pressed="true"]) {
+      background: var(--tint);
+    }
+    .tab-btn[aria-pressed="true"] {
+      background: var(--cocoa);
+      color: var(--cream);
+    }
+
+    /* Box Button */
+    .box-btn {
+      position: fixed;
+      right: calc(40 * var(--u));
+      top: calc(22 * var(--u));
+      height: calc(44 * var(--u));
+      padding: 0 calc(8 * var(--u)) 0 calc(20 * var(--u));
+      border-radius: var(--r-pill);
+      background: var(--cocoa);
+      color: var(--cream);
+      font-size: calc(14.5 * var(--u));
+      display: inline-flex;
+      align-items: center;
+      gap: calc(10 * var(--u));
+      box-shadow: 0 calc(3 * var(--u)) calc(18 * var(--u)) rgba(60, 34, 14, .2);
+      transition: background .22s var(--ease);
+      z-index: 6;
+      white-space: nowrap;
+    }
+    .box-btn:hover {
+      background: var(--ink);
+    }
+    .box-badge {
+      width: calc(28 * var(--u));
+      height: calc(28 * var(--u));
+      border-radius: 50%;
+      background: var(--butter);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: calc(13.5 * var(--u));
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    .box-badge.pop {
+      animation: badgePop .45s var(--ease);
+    }
+    @keyframes badgePop {
+      0% { transform: scale(1); }
+      40% { transform: scale(1.35); }
+      100% { transform: scale(1); }
+    }
+
+    /* Heading */
+    .heading {
+      position: fixed;
+      left: calc(40 * var(--u));
+      top: calc(96 * var(--u));
+      width: calc(330 * var(--u));
+      pointer-events: none;
+      z-index: 5;
+      transition: color .45s var(--ease), text-shadow .45s var(--ease);
+    }
+    body.walk .heading {
+      top: auto;
+      bottom: calc((142 + 42 * var(--sw-count, 0)) * var(--u));
+      color: var(--cream);
+      text-shadow: 0 2px 22px rgba(30, 16, 6, .55);
+    }
+    .heading h1 {
+      font-size: calc(74 * var(--u));
+      color: var(--cocoa);
+      transition: color .45s var(--ease);
+    }
+    body.walk .heading h1 {
+      color: var(--cream);
+    }
+    .heading p {
+      margin-top: calc(12 * var(--u));
+      max-width: calc(275 * var(--u));
+      font-size: calc(17.5 * var(--u));
+      line-height: 1.32;
+      color: var(--ink);
+      transition: color .45s var(--ease);
+    }
+    body.walk .heading p {
+      color: var(--cream);
+    }
+
+    .heading-anim {
+      animation: textIn .6s var(--ease) both;
+    }
+    .heading-anim-delay {
+      animation: textIn .6s var(--ease) .07s both;
+    }
+    @keyframes textIn {
+      from {
+        opacity: 0;
+        transform: translateY(.35em);
+        filter: blur(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+        filter: blur(0);
+      }
+    }
+
+    /* Switch Panel */
+    .switches {
+      position: fixed;
+      left: calc(40 * var(--u));
+      bottom: calc(104 * var(--u));
+      width: calc(228 * var(--u));
+      padding: calc(8 * var(--u)) calc(16 * var(--u));
+      border-radius: var(--r-card);
+      background: var(--card);
+      box-shadow: 0 calc(4 * var(--u)) calc(22 * var(--u)) rgba(60, 34, 14, .12);
+      z-index: 6;
+      transition: opacity .35s var(--ease), transform .35s var(--ease);
+    }
+    .switches.empty {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(calc(8 * var(--u)));
+    }
+    .sw-row {
+      height: calc(42 * var(--u));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: calc(10 * var(--u));
+      font-family: 'Figtree', sans-serif;
+      font-weight: 600;
+      font-size: calc(15.5 * var(--u));
+      color: var(--ink);
+      border-bottom: 1px solid var(--line);
+    }
+    .sw-row:last-child {
+      border-bottom: 0;
+    }
+    .sw-btn {
+      position: relative;
+      width: calc(40 * var(--u));
+      height: calc(23 * var(--u));
+      flex-shrink: 0;
+      border-radius: var(--r-pill);
+      background: var(--track-off);
+      transition: background .3s var(--ease);
+    }
+    .sw-btn[aria-checked="true"] {
+      background: var(--cocoa);
+    }
+    .sw-knob {
+      position: absolute;
+      top: calc(3 * var(--u));
+      left: calc(3 * var(--u));
+      width: calc(17 * var(--u));
+      height: calc(17 * var(--u));
+      border-radius: 50%;
+      background: var(--cream);
+      box-shadow: 0 1px 3px rgba(30, 16, 6, .22);
+      transition: transform .35s var(--ease);
+    }
+    .sw-btn[aria-checked="true"] .sw-knob {
+      transform: translateX(calc(17 * var(--u)));
+    }
+
+    /* Room Chips */
+    .chips {
+      position: fixed;
+      left: 50%;
+      bottom: calc(28 * var(--u));
+      transform: translateX(-50%);
+      padding: calc(5 * var(--u));
+      border-radius: var(--r-pill);
+      background: var(--card);
+      display: flex;
+      align-items: center;
+      gap: calc(6 * var(--u));
+      box-shadow: 0 calc(4 * var(--u)) calc(22 * var(--u)) rgba(60, 34, 14, .14);
+      z-index: 6;
+    }
+    .chip-btn {
+      height: calc(40 * var(--u));
+      padding: 0 calc(20 * var(--u));
+      border-radius: var(--r-pill);
+      font-size: calc(14.5 * var(--u));
+      color: var(--cocoa);
+      white-space: nowrap;
+      transition: background .25s var(--ease), color .25s var(--ease);
+    }
+    .chip-btn:hover:not([aria-current="true"]) {
+      background: var(--tint);
+    }
+    .chip-btn[aria-current="true"] {
+      background: var(--cocoa);
+      color: var(--cream);
+    }
+
+    /* Hint */
+    .hint {
+      position: fixed;
+      left: 50%;
+      bottom: calc(92 * var(--u));
+      transform: translateX(-50%) translateY(calc(6 * var(--u)));
+      padding: calc(8 * var(--u)) calc(16 * var(--u));
+      border-radius: var(--r-pill);
+      background: rgba(42, 28, 18, .72);
+      color: var(--cream);
+      font-size: calc(14.5 * var(--u));
+      line-height: 1.2;
+      display: inline-flex;
+      align-items: center;
+      gap: calc(8 * var(--u));
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .35s var(--ease), transform .35s var(--ease);
+      z-index: 6;
+    }
+    .hint.vis {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .hint kbd {
+      font-family: 'Archivo', sans-serif;
+      font-weight: 800;
+      font-stretch: 92%;
+      font-variation-settings: 'wdth' 92, 'wght' 800;
+      font-size: calc(11.5 * var(--u));
+      background: var(--cream);
+      color: var(--ink);
+      padding: calc(3 * var(--u)) calc(8 * var(--u));
+      border-radius: calc(5 * var(--u));
+      letter-spacing: .02em;
+    }
+
+    /* Minimap */
+    .minimap {
+      position: fixed;
+      right: calc(40 * var(--u));
+      top: calc(84 * var(--u));
+      width: calc(248 * var(--u));
+      aspect-ratio: 3 / 2;
+      border-radius: var(--r-card);
+      background: var(--paper);
+      overflow: hidden;
+      box-shadow: 0 calc(6 * var(--u)) calc(26 * var(--u)) rgba(30, 16, 6, .28);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(calc(-6 * var(--u)));
+      transition: opacity .45s var(--ease), transform .45s var(--ease);
+      z-index: 6;
+      padding: 0;
+      display: block;
+    }
+    body.walk .minimap {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    .minimap img {
+      position: absolute;
+      width: 136.2398%;
+      height: 114.9425%;
+      left: -18.1199%;
+      top: -7.4713%;
+      max-width: none;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    .minimap svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    /* Box Panel */
+    .box-panel {
+      position: fixed;
+      right: calc(40 * var(--u));
+      top: calc(78 * var(--u));
+      width: calc(340 * var(--u));
+      padding: calc(22 * var(--u)) calc(24 * var(--u)) calc(24 * var(--u));
+      border-radius: var(--r-card);
+      background: var(--cream);
+      color: var(--ink);
+      box-shadow: 0 calc(14 * var(--u)) calc(44 * var(--u)) rgba(30, 16, 6, .28);
+      z-index: 12;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-10px);
+      transition: opacity .32s var(--ease), transform .4s var(--ease);
+      max-height: calc(100dvh - 110 * var(--u));
+      overflow-y: auto;
+    }
+    .box-panel.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    .box-panel-title {
+      font-size: calc(32 * var(--u));
+      color: var(--cocoa);
+      margin-bottom: calc(10 * var(--u));
+    }
+    .box-panel-copy {
+      font-size: calc(15.5 * var(--u));
+      line-height: 1.38;
+      color: var(--ink);
+      margin-bottom: calc(18 * var(--u));
+    }
+    .box-list {
+      margin: calc(6 * var(--u)) 0 calc(14 * var(--u));
+    }
+    .box-row {
+      min-height: calc(50 * var(--u));
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      align-items: center;
+      gap: calc(10 * var(--u));
+      border-bottom: 1px solid var(--line);
+      padding: calc(6 * var(--u)) 0;
+    }
+    .box-item-name {
+      font-size: calc(15.5 * var(--u));
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .box-qty {
+      display: inline-flex;
+      align-items: center;
+      gap: calc(6 * var(--u));
+    }
+    .qty-btn {
+      width: calc(28 * var(--u));
+      height: calc(28 * var(--u));
+      border-radius: 50%;
+      background: var(--tint);
+      color: var(--cocoa);
+      font-weight: 700;
+      font-size: calc(16 * var(--u));
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      transition: background .18s var(--ease), color .18s var(--ease);
+    }
+    .qty-btn:hover {
+      background: var(--cocoa);
+      color: var(--cream);
+    }
+    .qty-num {
+      min-width: calc(18 * var(--u));
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      font-size: calc(15 * var(--u));
+      font-weight: 600;
+    }
+    .box-line-total {
+      min-width: calc(54 * var(--u));
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      font-size: calc(15 * var(--u));
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .box-total-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: calc(19 * var(--u));
+      color: var(--cocoa);
+      margin-bottom: calc(16 * var(--u));
+      font-variant-numeric: tabular-nums;
+    }
+    .box-panel .btn-primary {
+      width: 100%;
+      height: calc(44 * var(--u));
+      font-size: calc(15 * var(--u));
+    }
+
+    /* Loader */
+    .loader {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: var(--paper);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      clip-path: inset(0 0 0% 0);
+      transition: clip-path .7s cubic-bezier(.7, 0, .2, 1);
+      pointer-events: auto;
+    }
+    .loader.done {
+      clip-path: inset(0 0 100% 0);
+      pointer-events: none;
+    }
+    .loader-word {
+      position: relative;
+      font-size: clamp(44px, 9vw, 130px);
+      font-stretch: 65%;
+      font-variation-settings: 'wdth' 65, 'wght' 900;
+      color: rgba(90, 52, 24, .16);
+      white-space: nowrap;
+      line-height: .9;
+    }
+    .loader-fill {
+      position: absolute;
+      inset: 0;
+      color: var(--cocoa);
+      clip-path: inset(0 100% 0 0);
+      transition: clip-path .22s linear;
+    }
+
+    /* Phones (820px and narrower) */
+    @media (max-width: 820px) {
+      .shade {
+        background:
+          linear-gradient(to bottom, rgba(38, 20, 8, .72) 0%, rgba(38, 20, 8, 0) 40%),
+          linear-gradient(to top, rgba(38, 20, 8, .36) 0%, rgba(38, 20, 8, 0) 24%);
+      }
+
+      .logo {
+        left: 16px;
+        top: 18px;
+        font-size: 24px;
+      }
+
+      .box-btn {
+        right: 12px;
+        top: 10px;
+        height: 40px;
+        padding: 0 6px 0 14px;
+        font-size: 13.5px;
+        gap: 8px;
+      }
+      .box-badge {
+        width: 26px;
+        height: 26px;
+        font-size: 12.5px;
+      }
+
+      .tabs {
+        left: 12px;
+        top: 60px;
+        transform: none;
+        height: 42px;
+        padding: 3px;
+      }
+      .tab-btn {
+        padding: 0 13px;
+        font-size: 13px;
+      }
+
+      .minimap {
+        right: 12px;
+        top: 60px;
+        width: 132px;
+        border-radius: 12px;
+      }
+
+      .heading,
+      body.walk .heading {
+        left: 16px;
+        top: 118px;
+        bottom: auto;
+        width: auto;
+        max-width: 230px;
+      }
+      .heading h1 {
+        font-size: 46px;
+      }
+      .heading p {
+        font-size: 15px;
+        margin-top: 8px;
+        max-width: 230px;
+      }
+
+      .chips {
+        left: 0;
+        right: 0;
+        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+        transform: none;
+        background: none;
+        box-shadow: none;
+        border-radius: 0;
+        padding: 0 12px;
+        gap: 8px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+      }
+      .chips::-webkit-scrollbar {
+        display: none;
+      }
+      .chip-btn {
+        height: 44px;
+        padding: 0 18px;
+        background: var(--card);
+        box-shadow: 0 3px 14px rgba(60, 34, 14, .18);
+        font-size: 14px;
+        flex-shrink: 0;
+      }
+      .chip-btn[aria-current="true"] {
+        background: var(--cocoa);
+        color: var(--cream);
+      }
+
+      .switches {
+        left: 0;
+        right: 0;
+        bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+        width: auto;
+        padding: 0 12px;
+        background: none;
+        box-shadow: none;
+        border-radius: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+      }
+      .switches::-webkit-scrollbar {
+        display: none;
+      }
+      .switches.empty {
+        transform: translateY(6px);
+      }
+      .sw-row {
+        height: 44px;
+        padding: 0 10px 0 14px;
+        border-bottom: 0;
+        border-radius: var(--r-pill);
+        background: var(--card);
+        box-shadow: 0 3px 14px rgba(60, 34, 14, .16);
+        font-size: 14px;
+        gap: 10px;
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
+      .sw-btn {
+        width: 40px;
+        height: 23px;
+      }
+      .sw-knob {
+        top: 3px;
+        left: 3px;
+        width: 17px;
+        height: 17px;
+      }
+      .sw-btn[aria-checked="true"] .sw-knob {
+        transform: translateX(17px);
+      }
+
+      .hint {
+        bottom: calc(122px + env(safe-area-inset-bottom, 0px));
+        font-size: 13.5px;
+        padding: 7px 14px;
+      }
+
+      .box-panel {
+        left: 12px;
+        right: 12px;
+        top: 60px;
+        width: auto;
+        padding: 20px;
+        max-height: calc(100dvh - 80px - env(safe-area-inset-bottom, 0px));
+      }
+      .qty-btn {
+        width: 40px;
+        height: 40px;
+        font-size: 18px;
+      }
+      .pop-card {
+        width: min(268px, calc(100vw - 24px));
+        padding: 16px 18px;
+        left: 50% !important;
+        right: auto !important;
+        bottom: 52px !important;
+        top: auto !important;
+        transform-origin: center bottom !important;
+        transform: translateX(-50%) scale(.92);
+      }
+      .pop-card.phone-down {
+        bottom: auto !important;
+        top: 52px !important;
+        transform-origin: center top !important;
+      }
+      .pin.open .pop-card {
+        transform: translateX(-50%) scale(1);
+      }
+      .pop-title {
+        font-size: 27px;
+      }
+      .pop-text {
+        font-size: 14.5px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .loader {
+        transition-duration: .25s;
+      }
+      .heading-anim,
+      .heading-anim-delay {
+        animation: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div class="shade" aria-hidden="true"></div>
+  <div id="pins"></div>
+
+  <div id="ui">
+    <button type="button" class="logo d" id="logo" aria-label="Maison Levain — back to 3D view">Maison Levain</button>
+
+    <nav class="tabs" aria-label="View">
+      <button type="button" class="tab-btn l" data-view="1" aria-pressed="true">3D view</button>
+      <button type="button" class="tab-btn l" data-view="walk" aria-pressed="false">Walk</button>
+      <button type="button" class="tab-btn l" data-view="0" aria-pressed="false">Plan</button>
+    </nav>
+
+    <button type="button" class="box-btn l" id="box-btn" aria-expanded="false" aria-controls="box-panel">
+      <span>Your box</span>
+      <span class="box-badge" id="box-badge">0</span>
+    </button>
+
+    <div class="heading" id="heading" aria-live="polite">
+      <h1 class="d" id="h-title">The bakery</h1>
+      <p id="h-copy">Roof off, ovens on. Pick a room and walk in.</p>
+    </div>
+
+    <div class="switches empty" id="switches" aria-hidden="true"></div>
+
+    <div class="hint" id="hint" aria-live="polite"></div>
+
+    <div class="chips" id="chips" aria-label="Rooms"></div>
+
+    <button type="button" class="minimap" id="minimap" aria-label="Open floor plan">
+      <img id="minimap-img" alt="" decoding="async" />
+      <svg viewBox="0 0 300 200" aria-hidden="true">
+        <g id="mm-marker" transform="translate(142.2 185.1)">
+          <path id="mm-cone" d="M0 0 L-26 -46 A53 53 0 0 1 26 -46Z" fill="rgba(251,244,226,.78)" />
+          <circle cx="0" cy="0" r="8.5" fill="#5A3418" stroke="#FBF4E2" stroke-width="3.5" />
+        </g>
+      </svg>
+    </button>
+  </div>
+
+  <aside class="box-panel" id="box-panel" aria-label="Your box" aria-hidden="true"></aside>
+
+  <div class="loader" id="loader" role="status" aria-label="Loading Maison Levain">
+    <div class="loader-word d">Maison Levain<span class="loader-fill d" id="loader-fill">Maison Levain</span></div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ---------------- Config & Assets ---------------- */
+
+      const isSmallScreen = () => Math.min(window.innerWidth, window.innerHeight) < 700;
+      const isPhone = () => window.innerWidth <= 820;
+      const PHOTO_W = isSmallScreen() ? 1920 : 3072;
+      const CLIP_W = isSmallScreen() ? 1120 : 1600;
+      const CLIP_H = isSmallScreen() ? 630 : 900;
+
+      const resizeUrl = (url, w = PHOTO_W) =>
+        'https://images.higgs.ai/?default=1&output=webp&url=' + encodeURIComponent(url) + '&w=' + w + '&q=86';
+
+      const SWITCH_KEYS = ['lights', 'ovens', 'lamps', 'bread', 'door'];
+      const SWITCH_LABELS = {
+        lights: 'Lights',
+        ovens: 'Ovens',
+        lamps: 'Street lamps',
+        bread: 'Fresh bread',
+        door: 'Front door',
+      };
+
+      const NODES = [
+        {
+          id: 0,
+          name: 'Plan',
+          heading: 'The plan',
+          copy: 'One door, four rooms. Pick a room and walk in.',
+          wide: false,
+          switches: [],
+          photos: {
+            base: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031553_d9444395-c390-43ae-986b-1cf9208aca57.png',
+          },
+          pins: [
+            { type: 'tag', x: 0.481, y: 0.835, title: 'Front door', target: 2 },
+            { type: 'tag', x: 0.590, y: 0.655, title: 'Counter', target: 3 },
+            { type: 'tag', x: 0.350, y: 0.655, title: 'Window seat', target: 4 },
+            { type: 'tag', x: 0.385, y: 0.275, title: 'Dough room', target: 5 },
+            { type: 'tag', x: 0.635, y: 0.330, title: 'Ovens', target: 6 },
+          ],
+        },
+        {
+          id: 1,
+          name: 'Bakery',
+          heading: 'The bakery',
+          copy: 'Roof off, ovens on. Pick a room and walk in.',
+          wide: false,
+          switches: [],
+          photos: {
+            base: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031404_7f5b8a52-bf50-4e38-9ff1-fecc4f71cabc.b9c161cbffcf8545fdff69a005b51b71f0061ea1f5561c792bbd6bff6edba300.png',
+            lights: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031611_e3745cd5-0b7a-4915-b71a-d72b4532be38.f894eaab7bd4633d9aba4e3a586d80550522c672009637d583921486dd0738c4.png',
+            ovens: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031612_37ffd36f-18ec-4e11-a633-454971c656d5.dbc2415f255666e0aed8a054e6d8dfc6593342d5c9ea24d24ff57f78357c3cd3.png',
+            lamps: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031656_982a6a95-13f5-4ff1-b8e9-87e9cf1baec1.a29ef5879c909f4f9e33c6f38ccaf40acd1c6628f31ffb13e7ac2f8fbc234785.png',
+            bread: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031721_7794d93a-72cd-4c8c-8926-0a500e905d12.4cae9aca4227cc93d04e33737055640413610f6f637fba982ab6f2b156914f2c.png',
+            door: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031740_f92fc852-c7c8-4356-9df9-2baa95beacb2.f65cd9401a728ff5f3f030d3e821174d7734c7e0b28978a15711d51ad12bdaa3.png',
+            lightsAlt: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_032641_c6818ad7-d605-46c5-b291-8dc783ccc49f.ee5effb8698ec7dcd636ed4741524c94d8835cee91065f469e640b543a12d218.png',
+          },
+          pins: [
+            { type: 'tag', x: 0.405, y: 0.800, title: 'Front door', target: 2 },
+            { type: 'tag', x: 0.585, y: 0.490, title: 'Counter', target: 3 },
+            { type: 'tag', x: 0.315, y: 0.445, title: 'Window seat', target: 4 },
+            { type: 'tag', x: 0.420, y: 0.290, title: 'Dough room', target: 5 },
+            { type: 'tag', x: 0.690, y: 0.270, title: 'Ovens', target: 6 },
+          ],
+        },
+        {
+          id: 2,
+          name: 'Front door',
+          heading: 'Front door',
+          copy: 'Ovens on at five, door open at seven. Closed on Mondays.',
+          wide: true,
+          switches: [],
+          photos: {
+            base: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031416_51b620b8-0fa8-49b8-b3f7-2e2b99e58e43.png',
+            lights: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031733_9faca571-710f-4bc3-b9d6-6d354210bfb4.7d73c6646429e52b9a41a5222d66aebc65628ad277ddb9f5a45c024e4e320bd2.png',
+            lamps: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031735_f686155d-0979-461f-a0d6-0852c262b42a.2026791b9a2a363aa79cecaed6a74f0629da9edf1a1a4c2af81483b5dbade49d.png',
+            door: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031739_c72535f6-89cd-4b8e-98a6-7fcac87f7217.4248700f29c61d13a2b1e6f1e67f6aad0249b508166628d207fdee5354c197f1.png',
+            lightsAlt: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_032724_f1b31b83-7f23-4996-9858-c33983bdcee8.5c924de2a6cd29c6c5b895064c1a7c3bcd7bb26199a3218cdfd26f82c85a9d03.png',
+          },
+          pins: [
+            { type: 'tag', x: 0.461, y: 0.620, title: 'Counter', target: 3 },
+            { type: 'dot', x: 0.914, y: 0.565, title: 'Open at seven', text: 'Tuesday to Sunday, 7:00 to 18:00. The lamp goes off when the door opens.' },
+            { type: 'dot', x: 1.079, y: 0.827, title: 'The morning round', text: 'Two baskets of bread go out to the neighbours before eight.' },
+          ],
+        },
+        {
+          id: 3,
+          name: 'Counter',
+          heading: 'Counter',
+          copy: 'Warm at seven, gone by noon. Tap a dot to fill your box.',
+          wide: true,
+          switches: [],
+          photos: {
+            base: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031417_0d417cbb-8ec3-401e-9088-6fdc73ed9cb8.png',
+            lights: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031755_52d09a4d-06d2-4fb3-b086-e00dd4778663.43f94e9f3691576874692a98b80c8dd2f2519722b4eff6f21347a1785082e7e7.png',
+            bread: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031826_223e1481-d7d8-4a99-95e0-ed8b1f164e5c.7df85e78906364e72d7d6961e242c9803b7022a7e949a1f6d2d6d048ca119a4a.png',
+            lightsAlt: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_032701_d893d190-060c-45a5-ae17-125cd31b1bb8.ba56e924ba70d155f6a0be59651d23c406194d32c70842d27a8102a23d1aeef5.png',
+          },
+          pins: [
+            { type: 'dot', x: 0.400, y: 0.309, title: 'Country loaf', text: 'Naturally leavened, with a dark crust and an open crumb.', price: 6.50, sku: 'country-loaf' },
+            { type: 'dot', x: 0.650, y: 0.446, title: 'Croissant', text: 'Buttery, flaky and richly layered. Our signature.', price: 3.20, sku: 'croissant' },
+            { type: 'dot', x: 0.793, y: 0.576, title: 'Canelé', text: 'A caramelized shell and a soft, custardy centre.', price: 3.00, sku: 'canele' },
+            { type: 'dot', x: 0.771, y: 0.364, title: 'Baguette', text: 'Crisp crust, creamy crumb, best before lunch.', price: 2.80, sku: 'baguette' },
+            { type: 'dot', x: 1.031, y: 0.446, title: 'Café crème', text: 'Rich espresso with steamed milk and light foam.', price: 3.80, sku: 'cafe-creme' },
+          ],
+        },
+        {
+          id: 4,
+          name: 'Window seat',
+          heading: 'Window seat',
+          copy: 'Grab it early. Stay until the last croissant is gone.',
+          wide: true,
+          switches: [],
+          photos: {
+            base: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031415_e0573fc2-f2b5-46fb-b660-0e48f52a93ea.png',
+            lights: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031834_92c5acb2-8cce-4be7-815d-7528c34f5526.5bfbed3c2b6cf8154f73ffe94b57d8ea4516c371fe85a12b6e339c5161931c01.png',
+          },
+          pins: [
+            { type: 'dot', x: 0.486, y: 0.647, title: 'Coffee and croissant', text: 'One café crème, one warm croissant, one hour of nothing.', price: 6.50, sku: 'coffee-croissant' },
+            { type: 'dot', x: -0.029, y: 0.674, title: 'The long bench', text: 'Room for six, or for two and a newspaper.' },
+            { type: 'tag', x: 0.879, y: 0.500, title: 'Dough room', target: 5 },
+          ],
+        },
+        {
+          id: 5,
+          name: 'Dough room',
+          heading: 'Dough room',
+          copy: 'Three days of patience on one oak table.',
+          wide: true,
+          switches: [],
+          photos: {
+            base: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031416_22452ba0-fad9-4471-b61e-546a804f3a17.png',
+            lights: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031842_3ccd6bd1-d5cf-4e44-a033-a159f7e39ecb.46a0866a9ddf59ca3b821249314d9f9d04429153625d7358b4b6d23fda20826f.png',
+            ovens: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031847_fcda6afa-eb6e-482e-a28a-d2f222f8e7dd.42dba946e00513f1a18cc940a1d92efdd8ab4ee24e8de2154777fedf74f7c723.png',
+          },
+          pins: [
+            { type: 'dot', x: 0.521, y: 0.642, title: '72 hours', text: 'A long, cool rise gives the dough its flavour and its light texture.' },
+            { type: 'dot', x: 0.093, y: 0.353, title: 'Cane baskets', text: 'Each loaf rests overnight in its own basket. That leaves the rings on the crust.' },
+            { type: 'dot', x: 0.929, y: 0.500, title: '27 layers', text: 'Dough and butter, rolled and folded three times over.' },
+            { type: 'tag', x: 0.514, y: 0.300, title: 'Ovens', target: 6 },
+          ],
+        },
+        {
+          id: 6,
+          name: 'Ovens',
+          heading: 'Ovens',
+          copy: 'Three decks of stone. On at five, every morning.',
+          wide: true,
+          switches: [],
+          photos: {
+            base: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031414_0ee18b8a-a527-4d33-a4fc-b98d5b514ea6.png',
+            lights: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031856_f9c276cf-7595-4778-858f-9ebd0d752829.b7e898bc4f0c28d5b138e9e08770551dfb6b4249bd289c22d1e6de122351d84b.png',
+            ovens: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031853_269d2d42-0fd3-4620-b2a5-159bb5956c85.439cf1acfd517c97f83ddf49a1d98081a3fad8758f4000b0c5e6a6343f49c1fe.png',
+            bread: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031903_0b94fd63-0452-4dff-8c2c-165ba42b6834.4891b6a4b27f708fd620ca1933b537d01aaa6faf599575e964efb26c0044d683.png',
+            lightsAlt: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_032649_323e6e42-b1fa-4380-95c3-cca96b292caa.e8bd17112aa84f6c10b6c086cf3588cde9bf354dc91281ab3d0408e4cc38f0cd.png',
+          },
+          pins: [
+            { type: 'dot', x: 0.500, y: 0.571, title: '212 °C', text: 'Hot stone below, steam for the first ten minutes, then a dry, dark finish.' },
+            { type: 'dot', x: 0.079, y: 0.456, title: 'Baguette', text: 'Straight off the rack, still crackling.', price: 2.80, sku: 'baguette' },
+            { type: 'dot', x: 1.050, y: 0.593, title: 'Croissant', text: 'From the six o’clock tray. Mind the steam.', price: 3.20, sku: 'croissant' },
+          ],
+        },
+      ];
+
+      const CLIPS = [
+        {
+          url: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031904_f8a21ef4-a1f4-491e-ac64-1ec19395843b.mp4',
+          table: [0.0, 0.0752, 0.1355, 0.1923, 0.2465, 0.2988, 0.3509, 0.4037, 0.4558, 0.507, 0.5584, 0.6109, 0.664, 0.7185, 0.7787, 0.8596, 1.0],
+        },
+        {
+          url: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031924_7e95259f-067b-488e-9796-4105ab1de9ac.mp4',
+          table: [0.0, 0.0864, 0.1572, 0.2316, 0.3049, 0.3635, 0.415, 0.4637, 0.5114, 0.5587, 0.6061, 0.6539, 0.7027, 0.7532, 0.8074, 0.8697, 1.0],
+        },
+        {
+          url: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031606_b1716cde-a208-4d0c-adda-ac81bbddc383.mp4',
+          table: [0.0, 0.058, 0.1126, 0.1657, 0.2189, 0.2717, 0.3237, 0.3766, 0.4318, 0.4876, 0.5429, 0.6, 0.6596, 0.7196, 0.7832, 0.8607, 1.0],
+        },
+        {
+          url: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031609_37f8b042-8f7f-47a4-8910-2cb437b73051.mp4',
+          table: [0.0, 0.0679, 0.13, 0.1908, 0.2496, 0.3064, 0.363, 0.4199, 0.4757, 0.5312, 0.5882, 0.6454, 0.7024, 0.7619, 0.8255, 0.894, 1.0],
+        },
+        {
+          url: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031610_58d3d019-9a98-4d31-a0f2-c49a6b5a98f5.mp4',
+          table: [0.0, 0.0623, 0.1181, 0.1718, 0.2244, 0.2761, 0.3276, 0.3803, 0.4349, 0.4916, 0.5493, 0.6068, 0.6635, 0.7213, 0.7869, 0.8668, 1.0],
+        },
+        {
+          url: 'https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20261217_031608_4b17baf4-650e-41eb-b370-d53671c3f7f5.mp4',
+          table: [0.0, 0.0658, 0.124, 0.1803, 0.2353, 0.2884, 0.3416, 0.3963, 0.4511, 0.505, 0.5597, 0.617, 0.6757, 0.7362, 0.804, 0.8829, 1.0],
+        },
+      ];
+
+      const MINIMAP_PATH = [
+        [1.3, 0.481, 0.93, 0],
+        [2.0, 0.481, 0.87, 0],
+        [2.5, 0.481, 0.80, 0],
+        [3.0, 0.555, 0.735, 0],
+        [3.35, 0.5, 0.70, -50],
+        [3.7, 0.45, 0.62, -90],
+        [4.0, 0.405, 0.60, -90],
+        [4.5, 0.415, 0.50, 0],
+        [5.0, 0.37, 0.455, 35],
+        [5.5, 0.47, 0.385, 75],
+        [6.0, 0.64, 0.365, 0],
+      ];
+
+      const hasFilm =
+        typeof VideoDecoder === 'function' &&
+        typeof OffscreenCanvas === 'function' &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      /* ---------------- State ---------------- */
+
+      const state = {
+        pos: 1,
+        prevPos: 1,
+        vel: 0,
+        lastRoom: 2,
+        displayedNode: 1,
+        look: 0,
+        lookTarget: 0,
+        tiltX: 0,
+        tiltY: 0,
+        mx: 0,
+        my: 0,
+        parX: 0,
+        parY: 0,
+        switches: { lights: true, ovens: true, lamps: true, bread: true, door: true },
+        weights: { lights: 0, ovens: 0, lamps: 0, bread: 0, door: 0 },
+        darkAmt: 0,
+        trip: null, // { phase: 'pre'|'wait'|'move', startPos, target, t0, preDur, dur, waitClip }
+        filmBlend: 1, // 1 = sharp photo, 0 = film frame
+        activeClip: -1,
+        clipFrac: 0,
+        travelDir: 1,
+        dragging: false,
+        dragMoved: false,
+        dragStartX: 0,
+        dragStartY: 0,
+        lastPtrX: 0,
+        lastPtrY: 0,
+        ptrId: null,
+        keys: new Set(),
+        hintInteractions: 0,
+        openPinIdx: -1,
+        boxOpen: false,
+        boxConfirmed: false,
+        box: new Map(), // sku -> { sku, title, price, qty }
+        waitingClip: -1,
+        lastRenderSig: '',
+        settled: true,
+        dirty: true,
+        ready: false,
+        loaderPct: 0,
+      };
+
+      /* ---------------- DOM Refs ---------------- */
+
+      const canvas = document.getElementById('scene');
+      const pinsEl = document.getElementById('pins');
+      const logoEl = document.getElementById('logo');
+      const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+      const boxBtn = document.getElementById('box-btn');
+      const boxBadge = document.getElementById('box-badge');
+      const boxPanel = document.getElementById('box-panel');
+      const headingTitle = document.getElementById('h-title');
+      const headingCopy = document.getElementById('h-copy');
+      const switchesEl = document.getElementById('switches');
+      const chipsEl = document.getElementById('chips');
+      const hintEl = document.getElementById('hint');
+      const minimapBtn = document.getElementById('minimap');
+      const minimapImg = document.getElementById('minimap-img');
+      const mmMarker = document.getElementById('mm-marker');
+      const mmCone = document.getElementById('mm-cone');
+      const loaderEl = document.getElementById('loader');
+      const loaderFill = document.getElementById('loader-fill');
+
+      minimapImg.src = resizeUrl(NODES[0].photos.base, 900);
+
+      /* ---------------- WebGL Setup ---------------- */
+
+      const gl = canvas.getContext('webgl', {
+        alpha: false,
+        antialias: false,
+        depth: false,
+        stencil: false,
+        preserveDrawingBuffer: false,
+        powerPreference: 'high-performance',
+      });
+
+      const VS_SRC = `
+        attribute vec2 aPos;
+        varying vec2 vUv;
+        void main() {
+          gl_Position = vec4(aPos, 0.0, 1.0);
+          vUv = vec2((aPos.x + 1.0) * 0.5, 1.0 - (aPos.y + 1.0) * 0.5);
+        }
+      `;
+
+      const FS_SRC = `
+        precision mediump float;
+        varying vec2 vUv;
+
+        uniform vec2 uRes;
+        uniform vec2 uFrameSize;
+        uniform vec2 uCam;
+        uniform float uWide;
+        uniform float uIsModel;
+        uniform float uMode; // 0 = photo, 1 = film, 2 = blend film->photo
+        uniform float uBlend; // 0 = film, 1 = photo
+        uniform float uFrameMix;
+        uniform float uDark;
+
+        uniform float uHasLights;
+        uniform float uHasOvens;
+        uniform float uHasLamps;
+        uniform float uHasBread;
+        uniform float uHasDoor;
+        uniform float uHasLightsAlt;
+
+        uniform float uWLights;
+        uniform float uWOvens;
+        uniform float uWLamps;
+        uniform float uWBread;
+        uniform float uWDoor;
+
+        uniform sampler2D uBase;
+        uniform sampler2D uLights;
+        uniform sampler2D uOvens;
+        uniform sampler2D uLamps;
+        uniform sampler2D uBread;
+        uniform sampler2D uDoor;
+        uniform sampler2D uLightsAlt;
+        uniform sampler2D uFrameA;
+        uniform sampler2D uFrameB;
+
+        const vec3 PAPER = vec3(0.955, 0.91, 0.82);
+
+        vec3 samplePhoto(vec2 fuv) {
+          vec2 uv;
+          float edgeFade;
+          if (uWide > 0.5) {
+            vec2 puv = vec2(0.15 + fuv.x * 0.70, 0.04126 + fuv.y * 0.91750);
+            uv = clamp(puv, 0.0, 1.0);
+            vec2 over = max(max(vec2(0.0) - puv, puv - vec2(1.0)), vec2(0.0));
+            vec2 overFrame = vec2(over.x / 0.70, over.y / 0.91750);
+            edgeFade = smoothstep(0.0, 0.14, length(overFrame));
+          } else {
+            uv = clamp(fuv, 0.0, 1.0);
+            vec2 over = max(max(vec2(0.0) - fuv, fuv - vec2(1.0)), vec2(0.0));
+            edgeFade = smoothstep(0.0, 0.14, length(over));
+          }
+
+          vec3 b = texture2D(uBase, uv).rgb;
+          vec3 q = b;
+          float altMask = 0.0;
+
+          if (uIsModel > 0.5) {
+            float dx = smoothstep(0.359, 0.371, fuv.x) * (1.0 - smoothstep(0.434, 0.446, fuv.x));
+            float dy = smoothstep(0.594, 0.606, fuv.y) * (1.0 - smoothstep(0.824, 0.836, fuv.y));
+            float doorZone = dx * dy;
+            if (uHasBread > 0.5 && uWBread > 0.001) {
+              float mb = uWBread * (1.0 - doorZone);
+              q = mix(q, texture2D(uBread, uv).rgb, mb);
+              altMask = max(altMask, mb);
+            }
+            if (uHasDoor > 0.5 && uWDoor > 0.001) {
+              float md = uWDoor * doorZone;
+              q = mix(q, texture2D(uDoor, uv).rgb, md);
+              altMask = max(altMask, md);
+            }
+          } else {
+            if (uHasBread > 0.5 && uWBread > 0.001) {
+              q = mix(q, texture2D(uBread, uv).rgb, uWBread);
+              altMask = max(altMask, uWBread);
+            }
+            if (uHasDoor > 0.5 && uWDoor > 0.001) {
+              q = mix(q, texture2D(uDoor, uv).rgb, uWDoor);
+              altMask = max(altMask, uWDoor);
+            }
+          }
+
+          if (uHasLights > 0.5 && uWLights > 0.001) {
+            vec3 lt = texture2D(uLights, uv).rgb;
+            if (uHasLightsAlt > 0.5 && altMask > 0.001) {
+              lt = mix(lt, texture2D(uLightsAlt, uv).rgb, altMask);
+            }
+            q = mix(q, lt, uWLights);
+          }
+
+          if (uHasOvens > 0.5 && uWOvens > 0.001) {
+            vec3 ov = texture2D(uOvens, uv).rgb;
+            vec3 ratio = (ov + 0.012) / (b + 0.012);
+            q = mix(q, q * ratio, uWOvens);
+          }
+          if (uHasLamps > 0.5 && uWLamps > 0.001) {
+            vec3 lm = texture2D(uLamps, uv).rgb;
+            vec3 ratio = (lm + 0.012) / (b + 0.012);
+            q = mix(q, q * ratio, uWLamps);
+          }
+
+          q = clamp(q, 0.0, 1.0);
+          return mix(q, PAPER, edgeFade);
+        }
+
+        vec3 sampleFilm(vec2 fuv) {
+          vec2 uv = clamp(fuv, 0.0, 1.0);
+          vec2 over = max(max(vec2(0.0) - fuv, fuv - vec2(1.0)), vec2(0.0));
+          float edgeFade = smoothstep(0.0, 0.14, length(over));
+          vec3 fa = texture2D(uFrameA, uv).rgb;
+          vec3 fb = texture2D(uFrameB, uv).rgb;
+          vec3 col = mix(fa, fb, uFrameMix);
+          col = mix(col, col * vec3(0.42, 0.50, 0.66), uDark);
+          return mix(col, PAPER, edgeFade);
+        }
+
+        void main() {
+          vec2 px = vUv * uRes;
+          vec2 fuv = (px - uRes * 0.5) / uFrameSize + uCam;
+          vec3 col;
+          if (uMode < 0.5) {
+            col = samplePhoto(fuv);
+          } else if (uMode < 1.5) {
+            col = sampleFilm(fuv);
+          } else {
+            col = mix(sampleFilm(fuv), samplePhoto(fuv), uBlend);
+          }
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `;
+
+      function compileShader(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          throw new Error(gl.getShaderInfoLog(s) || 'Shader error');
+        }
+        return s;
+      }
+
+      let prog = null;
+      let uniforms = {};
+      let fallbackTex = null;
+
+      if (gl) {
+        prog = gl.createProgram();
+        gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS_SRC));
+        gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS_SRC));
+        gl.linkProgram(prog);
+        gl.useProgram(prog);
+
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+        const loc = gl.getAttribLocation(prog, 'aPos');
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+        [
+          'uRes', 'uFrameSize', 'uCam', 'uWide', 'uIsModel', 'uMode', 'uBlend', 'uFrameMix', 'uDark',
+          'uHasLights', 'uHasOvens', 'uHasLamps', 'uHasBread', 'uHasDoor', 'uHasLightsAlt',
+          'uWLights', 'uWOvens', 'uWLamps', 'uWBread', 'uWDoor',
+          'uBase', 'uLights', 'uOvens', 'uLamps', 'uBread', 'uDoor', 'uLightsAlt', 'uFrameA', 'uFrameB',
+        ].forEach((name) => {
+          uniforms[name] = gl.getUniformLocation(prog, name);
+        });
+
+        const texSamplers = ['uBase', 'uLights', 'uOvens', 'uLamps', 'uBread', 'uDoor', 'uLightsAlt', 'uFrameA', 'uFrameB'];
+        texSamplers.forEach((name, i) => gl.uniform1i(uniforms[name], i));
+
+        fallbackTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, fallbackTex);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([244, 233, 207, 255]));
+      }
+
+      function createTextureFromSource(src) {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+        return tex;
+      }
+
+      /* ---------------- Photo Loader & Upload Queue ---------------- */
+
+      // nodeId -> key -> { img, tex, loading, failed }
+      const photoStore = NODES.map(() => ({}));
+      const pendingUploads = []; // { nodeId, key, img }
+      const photoLoadQueue = []; // { nodeId, key, url, prio }
+      let activePhotoLoads = 0;
+      const MAX_PHOTO_LOADS = 4;
+
+      function getNodePhotoTex(nodeId, key) {
+        const rec = photoStore[nodeId][key];
+        return rec && rec.tex ? rec.tex : null;
+      }
+
+      function enqueuePhotoLoad(nodeId, key, url, prio = 10) {
+        const rec = photoStore[nodeId][key];
+        if (rec) {
+          if (prio < rec.prio && !rec.img && !rec.loading) {
+            rec.prio = prio;
+            const q = photoLoadQueue.find((item) => item.nodeId === nodeId && item.key === key);
+            if (q) q.prio = prio;
+          }
+          return rec.promise;
+        }
+        let resolveP;
+        const promise = new Promise((res) => { resolveP = res; });
+        photoStore[nodeId][key] = { img: null, tex: null, loading: false, failed: false, prio, promise, resolve: resolveP };
+        photoLoadQueue.push({ nodeId, key, url, prio });
+        pumpPhotoLoads();
+        return promise;
+      }
+
+      function pumpPhotoLoads() {
+        while (activePhotoLoads < MAX_PHOTO_LOADS && photoLoadQueue.length > 0) {
+          photoLoadQueue.sort((a, b) => a.prio - b.prio);
+          const item = photoLoadQueue.shift();
+          const rec = photoStore[item.nodeId][item.key];
+          if (!rec || rec.loading || rec.img) continue;
+          rec.loading = true;
+          activePhotoLoads++;
+
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.decoding = 'async';
+          img.onload = () => {
+            activePhotoLoads--;
+            rec.img = img;
+            rec.loading = false;
+            pendingUploads.push({ nodeId: item.nodeId, key: item.key, img });
+            rec.resolve(img);
+            state.dirty = true;
+            pumpPhotoLoads();
+          };
+          img.onerror = () => {
+            activePhotoLoads--;
+            rec.failed = true;
+            rec.loading = false;
+            rec.resolve(null);
+            pumpPhotoLoads();
+          };
+          img.src = resizeUrl(item.url);
+        }
+      }
+
+      function prioritizeNodePhotos(nodeId) {
+        const node = NODES[nodeId];
+        if (!node) return;
+        Object.entries(node.photos).forEach(([key, url]) => {
+          if (key === 'base' || node.switches.includes(key)) {
+            enqueuePhotoLoad(nodeId, key, url, key === 'base' ? 0 : 1);
+          }
+        });
+      }
+
+      function queueBackgroundPhotos() {
+        // Bakery switches first, then Plan, then Walk nodes base then switches
+        Object.entries(NODES[1].photos).forEach(([key, url]) => {
+          if (key !== 'base' && NODES[1].switches.includes(key)) enqueuePhotoLoad(1, key, url, 2);
+        });
+        enqueuePhotoLoad(0, 'base', NODES[0].photos.base, 3);
+        for (let i = 2; i < NODES.length; i++) {
+          enqueuePhotoLoad(i, 'base', NODES[i].photos.base, 4 + i);
+        }
+        for (let i = 2; i < NODES.length; i++) {
+          Object.entries(NODES[i].photos).forEach(([key, url]) => {
+            if (key !== 'base' && NODES[i].switches.includes(key)) enqueuePhotoLoad(i, key, url, 12 + i);
+          });
+        }
+      }
+
+      function uploadOnePendingPhoto() {
+        if (!gl || pendingUploads.length === 0) return false;
+        // Prefer uploading photo for currently displayed node first
+        const targetNode = Math.round(state.pos);
+        let idx = pendingUploads.findIndex((u) => u.nodeId === targetNode && u.key === 'base');
+        if (idx < 0) idx = pendingUploads.findIndex((u) => u.nodeId === targetNode);
+        if (idx < 0) idx = 0;
+        const item = pendingUploads.splice(idx, 1)[0];
+        const rec = photoStore[item.nodeId][item.key];
+        if (rec && !rec.tex && item.img) {
+          rec.tex = createTextureFromSource(item.img);
+          state.dirty = true;
+          return true;
+        }
+        return false;
+      }
+
+      /* ---------------- Film Worker & Cache ---------------- */
+
+      const WORKER_SRC = `
+        importScripts('https://unpkg.com/mp4box@0.5.2/dist/mp4box.all.min.js');
+
+        function extractDescription(mp4file, track) {
+          var trak = mp4file.getTrackById(track.id);
+          if (!trak || !trak.mdia || !trak.mdia.minf || !trak.mdia.minf.stbl || !trak.mdia.minf.stbl.stsd) {
+            return undefined;
+          }
+          var entries = trak.mdia.minf.stbl.stsd.entries;
+          for (var i = 0; i < entries.length; i++) {
+            var e = entries[i];
+            var box = e.avcC || e.hvcC || e.vpcC || e.av1C;
+            if (box) {
+              var stream = new DataStream(undefined, 0, DataStream.BIG_ENDIAN);
+              box.write(stream);
+              return new Uint8Array(stream.buffer, 8);
+            }
+          }
+          return undefined;
+        }
+
+        function sleep(ms) {
+          return new Promise(function(r) { setTimeout(r, ms); });
+        }
+
+        self.onmessage = async function(ev) {
+          var msg = ev.data;
+          var id = msg.id;
+          var url = msg.url;
+          var outW = msg.width;
+          var outH = msg.height;
+
+          try {
+            var res = await fetch(url, { mode: 'cors' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+
+            var totalBytes = Number(res.headers.get('content-length')) || 4500000;
+            var mp4file = MP4Box.createFile();
+            var videoTrack = null;
+            var samples = [];
+            var readyResolve;
+            var readyPromise = new Promise(function(r) { readyResolve = r; });
+
+            mp4file.onError = function(e) {
+              console.warn('mp4box error', e);
+            };
+
+            mp4file.onReady = function(info) {
+              videoTrack = info.videoTracks && info.videoTracks[0];
+              if (videoTrack) {
+                mp4file.setExtractionOptions(videoTrack.id, null, { nbSamples: 500 });
+                mp4file.start();
+              }
+              readyResolve();
+            };
+
+            mp4file.onSamples = function(trackId, ref, list) {
+              for (var i = 0; i < list.length; i++) samples.push(list[i]);
+            };
+
+            var reader = res.body.getReader();
+            var offset = 0;
+            var lastPct = -1;
+            while (true) {
+              var chunk = await reader.read();
+              if (chunk.done) break;
+              var val = chunk.value;
+              var copy = val.buffer.slice(val.byteOffset, val.byteOffset + val.byteLength);
+              copy.fileStart = offset;
+              offset += val.byteLength;
+              mp4file.appendBuffer(copy);
+              var pct = Math.min(45, Math.round((offset / totalBytes) * 45));
+              if (pct !== lastPct) {
+                lastPct = pct;
+                self.postMessage({ type: 'progress', id: id, pct: pct });
+              }
+            }
+
+            mp4file.flush();
+            await readyPromise;
+
+            if (!videoTrack) throw new Error('No video track');
+            var totalSamples = samples.length || videoTrack.nb_samples || 130;
+
+            var ringSize = 4;
+            var canvases = [];
+            var ctxs = [];
+            var busy = [];
+            for (var c = 0; c < ringSize; c++) {
+              var oc = new OffscreenCanvas(outW, outH);
+              canvases.push(oc);
+              ctxs.push(oc.getContext('2d', { alpha: false }));
+              busy.push(false);
+            }
+
+            var frames = [];
+            var encodePromises = [];
+            var encodedCount = 0;
+            var inFlight = 0;
+            var decodeError = null;
+
+            var decoder = new VideoDecoder({
+              output: function(frame) {
+                var ts = frame.timestamp;
+                var slot = -1;
+                for (var s = 0; s < ringSize; s++) {
+                  if (!busy[s]) { slot = s; break; }
+                }
+                if (slot < 0) slot = 0;
+                busy[slot] = true;
+                inFlight++;
+
+                ctxs[slot].drawImage(frame, 0, 0, outW, outH);
+                frame.close();
+
+                var p = canvases[slot].convertToBlob({ type: 'image/jpeg', quality: 0.87 }).then(function(blob) {
+                  busy[slot] = false;
+                  inFlight--;
+                  encodedCount++;
+                  frames.push({ ts: ts, blob: blob });
+                  var pct = Math.min(99, 45 + Math.round((encodedCount / totalSamples) * 54));
+                  if (pct !== lastPct) {
+                    lastPct = pct;
+                    self.postMessage({ type: 'progress', id: id, pct: pct });
+                  }
+                }).catch(function(err) {
+                  busy[slot] = false;
+                  inFlight--;
+                  decodeError = err;
+                });
+                encodePromises.push(p);
+              },
+              error: function(err) {
+                decodeError = err;
+              }
+            });
+
+            var desc = extractDescription(mp4file, videoTrack);
+            var cfg = {
+              codec: videoTrack.codec,
+              codedWidth: videoTrack.track_width || videoTrack.video.width,
+              codedHeight: videoTrack.track_height || videoTrack.video.height,
+            };
+            if (desc) cfg.description = desc;
+
+            decoder.configure(cfg);
+
+            for (var i = 0; i < samples.length; i++) {
+              if (decodeError) throw decodeError;
+              while (decoder.decodeQueueSize > 6 || inFlight >= ringSize) {
+                await sleep(6);
+              }
+              var sp = samples[i];
+              decoder.decode(new EncodedVideoChunk({
+                type: sp.is_sync ? 'key' : 'delta',
+                timestamp: (1e6 * sp.cts) / sp.timescale,
+                duration: (1e6 * sp.duration) / sp.timescale,
+                data: sp.data,
+              }));
+            }
+
+            await decoder.flush();
+            await Promise.all(encodePromises);
+            decoder.close();
+
+            if (decodeError) throw decodeError;
+            frames.sort(function(a, b) { return a.ts - b.ts; });
+            var blobs = frames.map(function(f) { return f.blob; });
+
+            self.postMessage({ type: 'done', id: id, blobs: blobs });
+          } catch (err) {
+            self.postMessage({ type: 'error', id: id, message: String(err && err.message || err) });
+          }
+        };
+      `;
+
+      const clipStates = CLIPS.map(() => ({
+        status: 'idle', // 'idle'|'loading'|'ready'|'error'
+        pct: 0,
+        blobs: null,
+      }));
+      const clipQueue = [1, 2, 3, 4, 5, 0];
+      let activeWorkers = new Map(); // clipId -> Worker
+      let workerBlobUrl = null;
+      const MAX_WORKERS = 2;
+
+      function startClipWorker(clipId) {
+        if (!hasFilm) return;
+        if (clipStates[clipId].status !== 'idle') return;
+        if (!workerBlobUrl) {
+          workerBlobUrl = URL.createObjectURL(new Blob([WORKER_SRC], { type: 'application/javascript' }));
+        }
+        clipStates[clipId].status = 'loading';
+        clipStates[clipId].pct = 0;
+        const w = new Worker(workerBlobUrl);
+        activeWorkers.set(clipId, w);
+
+        w.onmessage = (ev) => {
+          const m = ev.data;
+          if (m.type === 'progress') {
+            clipStates[clipId].pct = m.pct;
+            if (state.waitingClip === clipId) updateHint();
+          } else if (m.type === 'done') {
+            clipStates[clipId].blobs = m.blobs;
+            clipStates[clipId].pct = 100;
+            clipStates[clipId].status = 'ready';
+            w.terminate();
+            activeWorkers.delete(clipId);
+            if (state.waitingClip === clipId) {
+              state.waitingClip = -1;
+              if (state.trip && state.trip.phase === 'wait') {
+                beginTripMove(performance.now());
+              }
+            }
+            pumpClipQueue();
+          } else if (m.type === 'error') {
+            clipStates[clipId].status = 'error';
+            w.terminate();
+            activeWorkers.delete(clipId);
+            if (state.waitingClip === clipId) {
+              state.waitingClip = -1;
+              if (state.trip && state.trip.phase === 'wait') {
+                // Fallback cut straight to target if clip failed
+                finishTripImmediate(state.trip.target);
+              }
+            }
+            pumpClipQueue();
+          }
+        };
+
+        w.onerror = () => {
+          clipStates[clipId].status = 'error';
+          w.terminate();
+          activeWorkers.delete(clipId);
+          if (state.waitingClip === clipId) {
+            state.waitingClip = -1;
+            if (state.trip && state.trip.phase === 'wait') {
+              finishTripImmediate(state.trip.target);
+            }
+          }
+          pumpClipQueue();
+        };
+
+        w.postMessage({ id: clipId, url: CLIPS[clipId].url, width: CLIP_W, height: CLIP_H });
+      }
+
+      function pumpClipQueue() {
+        if (!hasFilm) return;
+        while (activeWorkers.size < MAX_WORKERS && clipQueue.length > 0) {
+          const next = clipQueue.shift();
+          if (clipStates[next].status === 'idle') {
+            startClipWorker(next);
+          }
+        }
+      }
+
+      function prioritizeClip(clipId) {
+        if (!hasFilm || clipId < 0 || clipId >= CLIPS.length) return;
+        const st = clipStates[clipId];
+        if (st.status === 'ready' || st.status === 'error' || st.status === 'loading') return;
+        const qIdx = clipQueue.indexOf(clipId);
+        if (qIdx >= 0) clipQueue.splice(qIdx, 1);
+        clipQueue.unshift(clipId);
+        // If both workers busy with non-urgent clips, abort the lowest-priority running one
+        if (activeWorkers.size >= MAX_WORKERS && !activeWorkers.has(clipId)) {
+          const runningIds = Array.from(activeWorkers.keys());
+          const victimId = runningIds.find((id) => id !== state.waitingClip);
+          if (victimId !== undefined) {
+            const victim = activeWorkers.get(victimId);
+            victim.terminate();
+            activeWorkers.delete(victimId);
+            clipStates[victimId].status = 'idle';
+            clipStates[victimId].pct = 0;
+            clipQueue.push(victimId);
+          }
+        }
+        pumpClipQueue();
+      }
+
+      /* ---------------- Bitmap Cache (40) & Reusable Textures (6) ---------------- */
+
+      const bitmapCache = new Map(); // "clip:idx" -> { bmp, pending, lastUsed }
+      const MAX_BITMAPS = 40;
+      const frameTexPool = []; // { clip, idx, tex, lastUsed }
+      const MAX_FRAME_TEX = 6;
+      let cacheClock = 1;
+
+      function touchBitmap(clipId, idx) {
+        const st = clipStates[clipId];
+        if (!st || st.status !== 'ready' || !st.blobs || idx < 0 || idx >= st.blobs.length) return null;
+        const key = clipId + ':' + idx;
+        const entry = bitmapCache.get(key);
+        if (entry) {
+          entry.lastUsed = ++cacheClock;
+          return entry.bmp;
+        }
+        const rec = { bmp: null, pending: true, lastUsed: ++cacheClock };
+        bitmapCache.set(key, rec);
+        evictBitmapsIfNeeded();
+        createImageBitmap(st.blobs[idx]).then((bmp) => {
+          if (bitmapCache.get(key) !== rec) {
+            bmp.close();
+            return;
+          }
+          rec.bmp = bmp;
+          rec.pending = false;
+          state.dirty = true;
+        }).catch(() => {
+          if (bitmapCache.get(key) === rec) bitmapCache.delete(key);
+        });
+        return null;
+      }
+
+      function evictBitmapsIfNeeded() {
+        while (bitmapCache.size > MAX_BITMAPS) {
+          let oldestKey = null;
+          let oldestTime = Infinity;
+          for (const [k, v] of bitmapCache.entries()) {
+            if (!v.pending && v.lastUsed < oldestTime) {
+              oldestTime = v.lastUsed;
+              oldestKey = k;
+            }
+          }
+          if (!oldestKey) break;
+          const old = bitmapCache.get(oldestKey);
+          if (old.bmp) old.bmp.close();
+          bitmapCache.delete(oldestKey);
+        }
+      }
+
+      function prefetchAhead(clipId, idx, dir) {
+        const st = clipStates[clipId];
+        if (!st || st.status !== 'ready' || !st.blobs) return;
+        const maxIdx = st.blobs.length - 1;
+        for (let step = 0; step <= 7; step++) {
+          const f = Math.max(0, Math.min(maxIdx, idx + step * dir));
+          touchBitmap(clipId, f);
+        }
+      }
+
+      function getFrameTexture(clipId, idx, avoidClip, avoidIdx) {
+        if (!gl) return null;
+        const existing = frameTexPool.find((e) => e.clip === clipId && e.idx === idx);
+        if (existing) {
+          existing.lastUsed = ++cacheClock;
+          return existing.tex;
+        }
+        const bmp = touchBitmap(clipId, idx);
+        if (!bmp) return null;
+
+        let slot;
+        if (frameTexPool.length < MAX_FRAME_TEX) {
+          slot = {
+            clip: clipId,
+            idx,
+            tex: gl.createTexture(),
+            lastUsed: ++cacheClock,
+          };
+          gl.bindTexture(gl.TEXTURE_2D, slot.tex);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          frameTexPool.push(slot);
+        } else {
+          // Pick oldest not equal to avoid pair
+          let oldest = null;
+          for (const e of frameTexPool) {
+            if (e.clip === avoidClip && e.idx === avoidIdx) continue;
+            if (!oldest || e.lastUsed < oldest.lastUsed) oldest = e;
+          }
+          if (!oldest) oldest = frameTexPool[0];
+          slot = oldest;
+          slot.clip = clipId;
+          slot.idx = idx;
+          slot.lastUsed = ++cacheClock;
+          gl.bindTexture(gl.TEXTURE_2D, slot.tex);
+        }
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+        return slot.tex;
+      }
+
+      /* ---------------- Math & Helpers ---------------- */
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function clamp(v, lo, hi) {
+        return Math.max(lo, Math.min(hi, v));
+      }
+
+      function smoothstep(a, b, x) {
+        const t = clamp((x - a) / (b - a), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      function easeTrip(t) {
+        t = clamp(t, 0, 1);
+        const quad = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+        const sm = t * t * (3 - 2 * t);
+        return quad * 0.45 + sm * 0.55;
+      }
+
+      function mapClipTable(clipId, u) {
+        const tbl = CLIPS[clipId].table;
+        const n = tbl.length - 1;
+        const x = clamp(u, 0, 1) * n;
+        const i = Math.min(n - 1, Math.floor(x));
+        const f = x - i;
+        return lerp(tbl[i], tbl[i + 1], f);
+      }
+
+      function formatEuro(val) {
+        return '€' + val.toFixed(2);
+      }
+
+      function getLayoutMetrics() {
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        const cover = Math.max(W, H * (16 / 9));
+        const modelCap = W <= 820 ? W / 0.66 : W / 0.8;
+        const fw0 = Math.min(cover * 0.9, modelCap);
+        const fw1 = Math.min(cover, modelCap);
+
+        const p = state.pos;
+        let fw;
+        if (p <= 1) {
+          fw = lerp(fw0, fw1, clamp(p, 0, 1));
+        } else if (p < 2) {
+          fw = lerp(fw1, cover, clamp(p - 1, 0, 1));
+        } else {
+          fw = cover;
+        }
+        const fh = fw * (9 / 16);
+
+        let shiftX = 0;
+        if (W > 820) {
+          if (p <= 1) {
+            shiftX = lerp(-0.05, -0.045, clamp(p, 0, 1));
+          } else if (p < 2) {
+            shiftX = lerp(-0.045, 0, clamp(p - 1, 0, 1));
+          }
+        }
+
+        const halfVis = (W / fw) * 0.5;
+        const minCx = -0.2142857 + halfVis;
+        const maxCx = 1.2142857 - halfVis;
+        const maxLook = Math.max(0, 0.5 - minCx);
+
+        const isWide = p >= 1.999 && Math.abs(p - Math.round(p)) < 0.002 && state.filmBlend >= 0.01;
+        const lookUse = p >= 1.9 ? clamp(state.look, -maxLook, maxLook) : 0;
+
+        // Slight parallax when settled + model drag tilt spring
+        const parScale = state.settled ? 1 : 0;
+        const cx = 0.5 + shiftX + lookUse + state.parX * 0.012 * parScale + state.tiltX;
+        const cy = 0.5 + state.parY * 0.008 * parScale + state.tiltY;
+
+        return { W, H, fw, fh, cx, cy, maxLook, minCx, maxCx, isWide };
+      }
+
+      /* ---------------- UI Builders ---------------- */
+
+      // Build room chips
+      const chipBtns = [];
+      for (let i = 2; i <= 6; i++) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip-btn l';
+        b.textContent = NODES[i].name;
+        b.dataset.node = String(i);
+        b.addEventListener('click', () => {
+          closePin();
+          goTo(i);
+        });
+        chipsEl.appendChild(b);
+        chipBtns.push(b);
+      }
+
+      // Build switch rows
+      const switchRows = {};
+      function renderSwitchesForNode(nodeId) {
+        const node = NODES[nodeId];
+        const visibleKeys = node ? node.switches : [];
+        document.documentElement.style.setProperty('--sw-count', String(visibleKeys.length));
+        switchesEl.innerHTML = '';
+        if (visibleKeys.length === 0) {
+          switchesEl.classList.add('empty');
+          return;
+        }
+        switchesEl.classList.remove('empty');
+        visibleKeys.forEach((key) => {
+          const row = document.createElement('div');
+          row.className = 'sw-row';
+
+          const lbl = document.createElement('span');
+          lbl.textContent = SWITCH_LABELS[key];
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'sw-btn';
+          btn.setAttribute('role', 'switch');
+          btn.setAttribute('aria-checked', state.switches[key] ? 'true' : 'false');
+          btn.setAttribute('aria-label', SWITCH_LABELS[key]);
+
+          const knob = document.createElement('span');
+          knob.className = 'sw-knob';
+          btn.appendChild(knob);
+
+          btn.addEventListener('click', () => toggleSwitch(key));
+          row.appendChild(lbl);
+          row.appendChild(btn);
+          switchesEl.appendChild(row);
+          switchRows[key] = btn;
+        });
+      }
+
+      function syncSwitchUI() {
+        Object.entries(switchRows).forEach(([key, btn]) => {
+          if (btn) btn.setAttribute('aria-checked', state.switches[key] ? 'true' : 'false');
+        });
+      }
+
+      function toggleSwitch(key, forceVal) {
+        const next = typeof forceVal === 'boolean' ? forceVal : !state.switches[key];
+        if (state.switches[key] === next) return;
+        state.switches[key] = next;
+        syncSwitchUI();
+        if (key === 'bread') updatePinButtons();
+        state.dirty = true;
+      }
+
+      function updateHeading(nodeId, animate = true) {
+        const node = NODES[nodeId];
+        if (!node) return;
+        headingTitle.textContent = node.heading;
+        headingCopy.textContent = node.copy;
+        if (animate) {
+          headingTitle.classList.remove('heading-anim');
+          headingCopy.classList.remove('heading-anim-delay');
+          void headingTitle.offsetWidth;
+          headingTitle.classList.add('heading-anim');
+          headingCopy.classList.add('heading-anim-delay');
+        }
+        renderSwitchesForNode(nodeId);
+      }
+
+      function updateTabsAndChips(nodeId) {
+        const walking = state.pos > 1.3;
+        document.body.classList.toggle('walk', walking);
+
+        tabBtns.forEach((b) => {
+          const v = b.dataset.view;
+          let active = false;
+          if (v === '0') active = nodeId === 0;
+          else if (v === '1') active = nodeId === 1;
+          else if (v === 'walk') active = nodeId >= 2;
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        chipBtns.forEach((b) => {
+          const n = Number(b.dataset.node);
+          const isCur = nodeId === n;
+          const wasCur = b.getAttribute('aria-current') === 'true';
+          b.setAttribute('aria-current', isCur ? 'true' : 'false');
+          if (isCur && !wasCur && isPhone()) {
+            b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+          }
+        });
+      }
+
+      function updateHint() {
+        if (state.waitingClip >= 0 && hasFilm) {
+          const pct = clipStates[state.waitingClip].pct || 0;
+          hintEl.innerHTML = '';
+          hintEl.textContent = 'Opening the way ' + pct + '%';
+          hintEl.classList.add('vis');
+          return;
+        }
+        const walking = state.pos > 1.3;
+        if (walking && state.hintInteractions < 3) {
+          hintEl.innerHTML = '';
+          if (isPhone()) {
+            hintEl.textContent = 'Drag to look around';
+          } else {
+            const kbd = document.createElement('kbd');
+            kbd.textContent = 'WASD';
+            hintEl.appendChild(kbd);
+            hintEl.appendChild(document.createTextNode(' to walk. Drag to look around.'));
+          }
+          hintEl.classList.add('vis');
+        } else {
+          hintEl.classList.remove('vis');
+        }
+      }
+
+      function noteHintInteraction() {
+        if (state.pos <= 1.3) return;
+        state.hintInteractions++;
+        if (state.hintInteractions >= 3) updateHint();
+      }
+
+      /* ---------------- Pins ---------------- */
+
+      let pinNodes = []; // { el, data, btn, addBtn, card, addTimer }
+
+      function buildPinsForNode(nodeId) {
+        pinsEl.innerHTML = '';
+        pinNodes = [];
+        state.openPinIdx = -1;
+        const node = NODES[nodeId];
+        if (!node) return;
+
+        node.pins.forEach((p, idx) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'pin';
+
+          if (p.type === 'tag') {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pin-tag l';
+            btn.textContent = p.title;
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              goTo(p.target);
+            });
+            wrap.appendChild(btn);
+            pinsEl.appendChild(wrap);
+            pinNodes.push({ el: wrap, data: p, btn, card: null, addBtn: null, addTimer: null });
+          } else {
+            const dotWrap = document.createElement('div');
+            dotWrap.className = 'pin-dot-wrap';
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pin-dot-btn';
+            btn.setAttribute('aria-label', p.title);
+            btn.setAttribute('aria-expanded', 'false');
+
+            const circle = document.createElement('span');
+            circle.className = 'pin-dot-circle';
+            btn.appendChild(circle);
+
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              if (state.openPinIdx === idx) {
+                closePin();
+              } else {
+                openPin(idx);
+              }
+            });
+            dotWrap.appendChild(btn);
+
+            const card = document.createElement('div');
+            card.className = 'pop-card pos-ur';
+
+            const h = document.createElement('div');
+            h.className = 'pop-title d';
+            h.textContent = p.title;
+            card.appendChild(h);
+
+            const txt = document.createElement('div');
+            txt.className = 'pop-text';
+            txt.textContent = p.text;
+            card.appendChild(txt);
+
+            let addBtn = null;
+            if (typeof p.price === 'number') {
+              const row = document.createElement('div');
+              row.className = 'pop-row';
+
+              const pr = document.createElement('span');
+              pr.className = 'pop-price l';
+              pr.textContent = formatEuro(p.price);
+              row.appendChild(pr);
+
+              addBtn = document.createElement('button');
+              addBtn.type = 'button';
+              addBtn.className = 'btn-primary l';
+              addBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (!state.switches.bread) return;
+                addToBox(p);
+                const rec = pinNodes[idx];
+                if (rec && rec.addBtn) {
+                  rec.addBtn.textContent = 'Added';
+                  clearTimeout(rec.addTimer);
+                  rec.addTimer = setTimeout(() => {
+                    updatePinButtons();
+                  }, 900);
+                }
+              });
+              row.appendChild(addBtn);
+              card.appendChild(row);
+            }
+
+            card.addEventListener('click', (e) => e.stopPropagation());
+            dotWrap.appendChild(card);
+            wrap.appendChild(dotWrap);
+            pinsEl.appendChild(wrap);
+            pinNodes.push({ el: wrap, data: p, btn, card, addBtn, addTimer: null });
+          }
+        });
+
+        updatePinButtons();
+        layoutPins();
+      }
+
+      function updatePinButtons() {
+        const fresh = state.switches.bread;
+        pinNodes.forEach((rec) => {
+          if (!rec.addBtn) return;
+          if (!fresh) {
+            rec.addBtn.disabled = true;
+            rec.addBtn.textContent = 'Back at seven';
+            clearTimeout(rec.addTimer);
+          } else {
+            rec.addBtn.disabled = false;
+            if (rec.addBtn.textContent !== 'Added') {
+              rec.addBtn.textContent = 'Add to box';
+            }
+          }
+        });
+      }
+
+      function openPin(idx) {
+        if (state.openPinIdx >= 0 && pinNodes[state.openPinIdx]) {
+          pinNodes[state.openPinIdx].el.classList.remove('open');
+          pinNodes[state.openPinIdx].btn.setAttribute('aria-expanded', 'false');
+        }
+        state.openPinIdx = idx;
+        const rec = pinNodes[idx];
+        if (!rec) return;
+        rec.el.classList.add('open');
+        rec.btn.setAttribute('aria-expanded', 'true');
+
+        // On phones, pan photo to centre the item
+        if (isPhone() && state.pos >= 1.9) {
+          const m = getLayoutMetrics();
+          const targetLook = clamp(rec.data.x - 0.5, -m.maxLook, m.maxLook);
+          state.lookTarget = targetLook;
+          state.dirty = true;
+        }
+        layoutPins();
+      }
+
+      function closePin() {
+        if (state.openPinIdx >= 0 && pinNodes[state.openPinIdx]) {
+          pinNodes[state.openPinIdx].el.classList.remove('open');
+          pinNodes[state.openPinIdx].btn.setAttribute('aria-expanded', 'false');
+        }
+        state.openPinIdx = -1;
+      }
+
+      function layoutPins() {
+        const show = state.settled && state.filmBlend >= 0.92 && Math.round(state.pos) === state.displayedNode;
+        const m = getLayoutMetrics();
+        const phone = isPhone();
+
+        pinNodes.forEach((rec) => {
+          if (!show) {
+            rec.el.classList.remove('vis');
+            return;
+          }
+          const sx = (rec.data.x - m.cx) * m.fw + m.W * 0.5;
+          const sy = (rec.data.y - m.cy) * m.fh + m.H * 0.5;
+          const inBounds = sx > -60 && sx < m.W + 60 && sy > -60 && sy < m.H + 60;
+          rec.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
+          rec.el.classList.toggle('vis', inBounds);
+
+          if (rec.card) {
+            if (phone) {
+              rec.card.classList.toggle('phone-down', sy < 275);
+            } else {
+              rec.card.classList.remove('phone-down');
+              const leftSide = sx > m.W * 0.62;
+              const downSide = sy < m.H * 0.36;
+              rec.card.classList.remove('pos-ur', 'pos-ul', 'pos-dr', 'pos-dl');
+              rec.card.classList.add(
+                downSide ? (leftSide ? 'pos-dl' : 'pos-dr') : (leftSide ? 'pos-ul' : 'pos-ur')
+              );
+            }
+          }
+        });
+      }
+
+      /* ---------------- Box ---------------- */
+
+      function getBoxCount() {
+        let n = 0;
+        for (const item of state.box.values()) n += item.qty;
+        return n;
+      }
+
+      function addToBox(pin) {
+        state.boxConfirmed = false;
+        const existing = state.box.get(pin.sku);
+        if (existing) existing.qty++;
+        else state.box.set(pin.sku, { sku: pin.sku, title: pin.title, price: pin.price, qty: 1 });
+        syncBoxUI(true);
+      }
+
+      function changeQty(sku, delta) {
+        const item = state.box.get(sku);
+        if (!item) return;
+        item.qty += delta;
+        if (item.qty <= 0) state.box.delete(sku);
+        syncBoxUI(false);
+      }
+
+      function syncBoxUI(pop) {
+        const count = getBoxCount();
+        boxBadge.textContent = String(count);
+        if (pop) {
+          boxBadge.classList.remove('pop');
+          void boxBadge.offsetWidth;
+          boxBadge.classList.add('pop');
+        }
+        renderBoxPanel();
+      }
+
+      function renderBoxPanel() {
+        boxPanel.innerHTML = '';
+
+        if (state.boxConfirmed) {
+          const t = document.createElement('div');
+          t.className = 'box-panel-title d';
+          t.textContent = 'See you at seven.';
+          boxPanel.appendChild(t);
+
+          const p = document.createElement('p');
+          p.className = 'box-panel-copy';
+          p.textContent = 'Your box is set aside on the counter until 10:00. This is a demo, so nothing was ordered.';
+          boxPanel.appendChild(p);
+          return;
+        }
+
+        if (state.box.size === 0) {
+          const t = document.createElement('div');
+          t.className = 'box-panel-title d';
+          t.textContent = 'Still empty.';
+          boxPanel.appendChild(t);
+
+          const p = document.createElement('p');
+          p.className = 'box-panel-copy';
+          p.textContent = 'Walk to the counter and tap a dot on anything that looks good.';
+          boxPanel.appendChild(p);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn-primary l';
+          btn.textContent = 'Go to the counter';
+          btn.addEventListener('click', () => {
+            setBoxOpen(false);
+            goTo(3);
+          });
+          boxPanel.appendChild(btn);
+          return;
+        }
+
+        const t = document.createElement('div');
+        t.className = 'box-panel-title d';
+        t.textContent = 'Your box';
+        boxPanel.appendChild(t);
+
+        const list = document.createElement('div');
+        list.className = 'box-list';
+        let total = 0;
+
+        for (const item of state.box.values()) {
+          const lineTotal = item.qty * item.price;
+          total += lineTotal;
+
+          const row = document.createElement('div');
+          row.className = 'box-row';
+
+          const name = document.createElement('div');
+          name.className = 'box-item-name';
+          name.textContent = item.title;
+          row.appendChild(name);
+
+          const qty = document.createElement('div');
+          qty.className = 'box-qty';
+
+          const minus = document.createElement('button');
+          minus.type = 'button';
+          minus.className = 'qty-btn';
+          minus.setAttribute('aria-label', 'Remove one ' + item.title);
+          minus.textContent = '−';
+          minus.addEventListener('click', () => changeQty(item.sku, -1));
+
+          const num = document.createElement('span');
+          num.className = 'qty-num';
+          num.textContent = String(item.qty);
+
+          const plus = document.createElement('button');
+          plus.type = 'button';
+          plus.className = 'qty-btn';
+          plus.setAttribute('aria-label', 'Add one ' + item.title);
+          plus.textContent = '+';
+          plus.addEventListener('click', () => changeQty(item.sku, 1));
+
+          qty.appendChild(minus);
+          qty.appendChild(num);
+          qty.appendChild(plus);
+          row.appendChild(qty);
+
+          const lt = document.createElement('div');
+          lt.className = 'box-line-total';
+          lt.textContent = formatEuro(lineTotal);
+          row.appendChild(lt);
+
+          list.appendChild(row);
+        }
+        boxPanel.appendChild(list);
+
+        const tr = document.createElement('div');
+        tr.className = 'box-total-row l';
+        const tl = document.createElement('span');
+        tl.textContent = 'Total';
+        const tv = document.createElement('span');
+        tv.textContent = formatEuro(total);
+        tr.appendChild(tl);
+        tr.appendChild(tv);
+        boxPanel.appendChild(tr);
+
+        const cta = document.createElement('button');
+        cta.type = 'button';
+        cta.className = 'btn-primary l';
+        cta.textContent = 'Set aside for 7:00';
+        cta.addEventListener('click', () => {
+          state.box.clear();
+          state.boxConfirmed = true;
+          syncBoxUI(false);
+        });
+        boxPanel.appendChild(cta);
+      }
+
+      function setBoxOpen(open) {
+        state.boxOpen = open;
+        if (open) {
+          closePin();
+          if (state.boxConfirmed && state.box.size === 0) {
+            // Keep message until closed or next open
+          }
+          renderBoxPanel();
+        } else {
+          state.boxConfirmed = false;
+        }
+        boxPanel.classList.toggle('open', open);
+        boxPanel.setAttribute('aria-hidden', open ? 'false' : 'true');
+        boxBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+
+      boxBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setBoxOpen(!state.boxOpen);
+      });
+
+      /* ---------------- Minimap ---------------- */
+
+      function updateMinimap() {
+        const p = clamp(state.pos, 1.3, 6.0);
+        let a = MINIMAP_PATH[0];
+        let b = MINIMAP_PATH[MINIMAP_PATH.length - 1];
+        for (let i = 0; i < MINIMAP_PATH.length - 1; i++) {
+          if (p >= MINIMAP_PATH[i][0] && p <= MINIMAP_PATH[i + 1][0]) {
+            a = MINIMAP_PATH[i];
+            b = MINIMAP_PATH[i + 1];
+            break;
+          }
+        }
+        const span = Math.max(0.0001, b[0] - a[0]);
+        const t = clamp((p - a[0]) / span, 0, 1);
+        const mx = lerp(a[1], b[1], t);
+        const my = lerp(a[2], b[2], t);
+        const hd = lerp(a[3], b[3], t) + state.look * 110;
+
+        const sx = ((mx - 0.133) / 0.734) * 300;
+        const sy = ((my - 0.065) / 0.87) * 200;
+        mmMarker.setAttribute('transform', `translate(${sx.toFixed(1)} ${sy.toFixed(1)})`);
+        mmCone.setAttribute('transform', `rotate(${hd.toFixed(1)})`);
+      }
+
+      /* ---------------- Navigation & Trips ---------------- */
+
+      function getClipForSpan(a, b) {
+        if (Math.abs(b - a) < 0.0001) return -1;
+        return b > a ? Math.min(CLIPS.length - 1, Math.floor(a)) : Math.max(0, Math.ceil(a) - 1);
+      }
+
+      function firstNeededClip(startPos, targetPos) {
+        if (Math.abs(targetPos - startPos) < 0.001) return -1;
+        return getClipForSpan(startPos, targetPos);
+      }
+
+      function finishTripImmediate(target) {
+        state.pos = target;
+        state.prevPos = target;
+        state.vel = 0;
+        state.look = 0;
+        state.lookTarget = 0;
+        state.trip = null;
+        state.waitingClip = -1;
+        state.filmBlend = 1;
+        state.settled = true;
+        if (target >= 2) state.lastRoom = target;
+        setDisplayedNode(target);
+        updateTabsAndChips(target);
+        updateHint();
+        state.dirty = true;
+      }
+
+      function setDisplayedNode(nodeId) {
+        if (state.displayedNode === nodeId) return;
+        state.displayedNode = nodeId;
+        prioritizeNodePhotos(nodeId);
+        updateHeading(nodeId, true);
+        buildPinsForNode(nodeId);
+        updateTabsAndChips(nodeId);
+        updateHint();
+      }
+
+      function goTo(target) {
+        target = clamp(Math.round(target), 0, 6);
+        closePin();
+        prioritizeNodePhotos(target);
+        if (target >= 2) state.lastRoom = target;
+
+        if (!hasFilm) {
+          finishTripImmediate(target);
+          return;
+        }
+
+        if (Math.abs(state.pos - target) < 0.002 && !state.trip) {
+          state.lookTarget = 0;
+          state.dirty = true;
+          return;
+        }
+
+        state.vel = 0;
+        const startPos = state.pos;
+        const hops = Math.abs(target - startPos);
+        const dur = hops <= 1.001 ? 3.5 * Math.max(0.25, hops) : Math.min(6.5, 2.1 * hops + 0.9);
+        const firstClip = firstNeededClip(startPos, target);
+
+        // Prioritize every clip along the route
+        const lo = Math.min(Math.floor(Math.min(startPos, target)), 5);
+        const hi = Math.min(Math.floor(Math.max(startPos, target)), 5);
+        for (let c = lo; c <= hi; c++) {
+          if (c >= 0 && c < CLIPS.length) prioritizeClip(c);
+        }
+
+        const needPre =
+          Math.abs(state.look) > 0.008 ||
+          state.weights.ovens > 0.015 ||
+          state.weights.lamps > 0.015 ||
+          state.weights.bread > 0.015 ||
+          state.weights.door > 0.015;
+
+        state.trip = {
+          phase: needPre ? 'pre' : 'wait',
+          startPos,
+          target,
+          t0: performance.now(),
+          preDur: needPre ? 0.45 : 0,
+          dur,
+          firstClip,
+        };
+        state.settled = false;
+        state.lookTarget = 0;
+        state.dirty = true;
+        updateTabsAndChips(target);
+        layoutPins();
+
+        if (!needPre) {
+          checkTripWait(performance.now());
+        }
+      }
+
+      function checkTripWait(now) {
+        if (!state.trip) return;
+        const c = state.trip.firstClip;
+        if (c < 0 || clipStates[c].status === 'ready') {
+          state.waitingClip = -1;
+          beginTripMove(now);
+        } else if (clipStates[c].status === 'error') {
+          state.waitingClip = -1;
+          finishTripImmediate(state.trip.target);
+        } else {
+          state.trip.phase = 'wait';
+          state.waitingClip = c;
+          prioritizeClip(c);
+          updateHint();
+        }
+      }
+
+      function beginTripMove(now) {
+        if (!state.trip) return;
+        state.trip.phase = 'move';
+        state.trip.t0 = now;
+        state.trip.elapsed = 0;
+        state.trip.startPos = state.pos;
+        const hops = Math.abs(state.trip.target - state.pos);
+        state.trip.dur = hops <= 1.001 ? 3.5 * Math.max(0.25, hops) : Math.min(6.5, 2.1 * hops + 0.9);
+        state.travelDir = state.trip.target >= state.pos ? 1 : -1;
+        state.filmBlend = 0;
+        state.dirty = true;
+        updateHint();
+      }
+
+      function checkAutoDoorOpen(p0, p1) {
+        // Passing between front door (2) and counter (3) opens the door automatically
+        const lo = Math.min(p0, p1);
+        const hi = Math.max(p0, p1);
+        if (lo < 2.9 && hi > 2.1 && !state.switches.door) {
+          toggleSwitch('door', true);
+        }
+      }
+
+      /* ---------------- Controls & Events ---------------- */
+
+      logoEl.addEventListener('click', () => {
+        setBoxOpen(false);
+        goTo(1);
+      });
+
+      tabBtns.forEach((b) => {
+        b.addEventListener('click', () => {
+          setBoxOpen(false);
+          const v = b.dataset.view;
+          if (v === 'walk') goTo(state.lastRoom || 2);
+          else goTo(Number(v));
+        });
+      });
+
+      minimapBtn.addEventListener('click', () => {
+        setBoxOpen(false);
+        goTo(0);
+      });
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        state.dragging = true;
+        state.dragMoved = false;
+        state.dragStartX = e.clientX;
+        state.dragStartY = e.clientY;
+        state.lastPtrX = e.clientX;
+        state.lastPtrY = e.clientY;
+        state.ptrId = e.pointerId;
+        canvas.classList.add('grabbing');
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        state.mx = (e.clientX / Math.max(1, W)) * 2 - 1;
+        state.my = (e.clientY / Math.max(1, H)) * 2 - 1;
+        state.dirty = true;
+
+        if (!state.dragging || e.pointerId !== state.ptrId) return;
+        const dx = e.clientX - state.lastPtrX;
+        const dy = e.clientY - state.lastPtrY;
+        state.lastPtrX = e.clientX;
+        state.lastPtrY = e.clientY;
+
+        if (Math.hypot(e.clientX - state.dragStartX, e.clientY - state.dragStartY) > 5) {
+          state.dragMoved = true;
+        }
+
+        const m = getLayoutMetrics();
+        if (state.pos >= 1.9 && !state.trip) {
+          const deltaLook = (-dx * 1.15) / m.fw;
+          state.lookTarget = clamp(state.lookTarget + deltaLook, -m.maxLook, m.maxLook);
+          state.dirty = true;
+        } else if (state.pos < 1.9 && !state.trip) {
+          // Subtle tilt on model views, springs back on release
+          state.tiltX = clamp(state.tiltX - (dx / m.fw) * 0.16, -0.035, 0.035);
+          state.tiltY = clamp(state.tiltY - (dy / m.fh) * 0.12, -0.025, 0.025);
+          state.dirty = true;
+        }
+      });
+
+      function endDrag(e) {
+        if (!state.dragging) return;
+        if (e && state.ptrId !== null && e.pointerId !== state.ptrId) return;
+        state.dragging = false;
+        canvas.classList.remove('grabbing');
+        if (!state.dragMoved) {
+          closePin();
+          if (state.boxOpen) setBoxOpen(false);
+        } else {
+          noteHintInteraction();
+        }
+        state.ptrId = null;
+      }
+
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (!hasFilm) return;
+        if (Math.abs(e.deltaY) < 1) return;
+        if (state.trip) state.trip = null;
+        closePin();
+        const add = clamp(e.deltaY * 0.0011, -0.42, 0.42);
+        state.vel = clamp(state.vel + add, -0.42, 0.42);
+        state.travelDir = state.vel >= 0 ? 1 : -1;
+        state.settled = false;
+        state.filmBlend = 0;
+        const c = getClipForSpan(state.pos, state.pos + state.travelDir * 0.1);
+        if (c >= 0) prioritizeClip(c);
+        noteHintInteraction();
+        state.dirty = true;
+      }, { passive: false });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        const k = e.key.toLowerCase();
+
+        if (k === 'escape') {
+          if (state.boxOpen) setBoxOpen(false);
+          else if (state.openPinIdx >= 0) closePin();
+          else if (state.pos !== 1) goTo(1);
+          return;
+        }
+
+        if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+          if (!state.keys.has(k)) {
+            state.keys.add(k);
+            if (k === 'w' || k === 'arrowup' || k === 's' || k === 'arrowdown') {
+              closePin();
+              if (state.trip) state.trip = null;
+              state.settled = false;
+            }
+            noteHintInteraction();
+          }
+          state.dirty = true;
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        state.keys.delete(e.key.toLowerCase());
+      });
+
+      window.addEventListener('blur', () => {
+        state.keys.clear();
+        state.dragging = false;
+        canvas.classList.remove('grabbing');
+      });
+
+      // Close box panel on outside click
+      document.addEventListener('pointerdown', (e) => {
+        if (state.boxOpen && !boxPanel.contains(e.target) && !boxBtn.contains(e.target)) {
+          setBoxOpen(false);
+        }
+      });
+
+      /* ---------------- Resize ---------------- */
+
+      let cw = 0, ch = 0, dpr = 1;
+      function handleResize() {
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, W <= 820 ? 2 : 1.5);
+        cw = Math.round(W * dpr);
+        ch = Math.round(H * dpr);
+        if (canvas.width !== cw || canvas.height !== ch) {
+          canvas.width = cw;
+          canvas.height = ch;
+        }
+        if (gl) gl.viewport(0, 0, cw, ch);
+        updateHint();
+        layoutPins();
+        state.dirty = true;
+      }
+      window.addEventListener('resize', handleResize);
+
+      /* ---------------- Render & Animation Loop ---------------- */
+
+      let lastT = performance.now();
+
+      function tick(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+        lastT = now;
+
+        let moving = false;
+
+        // 1. Handle active guided trip
+        if (state.trip) {
+          moving = true;
+          if (state.trip.phase === 'pre') {
+            const elapsed = (now - state.trip.t0) / 1000;
+            const kLook = 1 - Math.exp(-10 * dt);
+            state.look = lerp(state.look, 0, kLook);
+            state.lookTarget = 0;
+            state.weights.ovens = lerp(state.weights.ovens, 0, 1 - Math.exp(-11 * dt));
+            state.weights.lamps = lerp(state.weights.lamps, 0, 1 - Math.exp(-11 * dt));
+            state.weights.bread = lerp(state.weights.bread, 0, 1 - Math.exp(-11 * dt));
+            state.weights.door = lerp(state.weights.door, 0, 1 - Math.exp(-11 * dt));
+            state.dirty = true;
+            if (
+              elapsed >= state.trip.preDur ||
+              (Math.abs(state.look) < 0.01 &&
+                state.weights.ovens < 0.02 &&
+                state.weights.lamps < 0.02 &&
+                state.weights.bread < 0.02 &&
+                state.weights.door < 0.02)
+            ) {
+              state.look = 0;
+              state.weights.ovens = 0;
+              state.weights.lamps = 0;
+              state.weights.bread = 0;
+              state.weights.door = 0;
+              checkTripWait(now);
+            }
+          } else if (state.trip.phase === 'wait') {
+            const c = state.trip.firstClip;
+            if (c >= 0 && clipStates[c].status === 'ready') {
+              state.waitingClip = -1;
+              beginTripMove(now);
+            } else if (c >= 0 && clipStates[c].status === 'error') {
+              state.waitingClip = -1;
+              finishTripImmediate(state.trip.target);
+            }
+          } else if (state.trip.phase === 'move') {
+            const curClip = getClipForSpan(state.pos, state.trip.target);
+            const curReady = curClip < 0 || clipStates[curClip].status === 'ready' || clipStates[curClip].status === 'error';
+
+            if (!curReady) {
+              prioritizeClip(curClip);
+              if (state.waitingClip !== curClip) {
+                state.waitingClip = curClip;
+                updateHint();
+              }
+            } else {
+              if (state.waitingClip >= 0) {
+                state.waitingClip = -1;
+                updateHint();
+              }
+              state.trip.elapsed = (state.trip.elapsed || 0) + dt;
+              const u = clamp(state.trip.elapsed / state.trip.dur, 0, 1);
+              const e = easeTrip(u);
+              state.prevPos = state.pos;
+              state.pos = lerp(state.trip.startPos, state.trip.target, e);
+              checkAutoDoorOpen(state.prevPos, state.pos);
+              state.filmBlend = 0;
+              state.dirty = true;
+
+              const nextClip = getClipForSpan(state.pos, state.trip.target);
+              if (nextClip >= 0 && clipStates[nextClip].status === 'idle') {
+                prioritizeClip(nextClip);
+              }
+
+              if (u >= 1) {
+                const dest = state.trip.target;
+                state.pos = dest;
+                state.prevPos = dest;
+                state.trip = null;
+                state.waitingClip = -1;
+                if (dest >= 2) state.lastRoom = dest;
+                setDisplayedNode(dest);
+                updateTabsAndChips(dest);
+                updateHint();
+              }
+            }
+          }
+        } else {
+          // 2. Manual walk controls (W/S/ArrowUp/ArrowDown + wheel momentum)
+          const fwd = (state.keys.has('w') || state.keys.has('arrowup')) ? 1 : 0;
+          const bwd = (state.keys.has('s') || state.keys.has('arrowdown')) ? 1 : 0;
+          const moveInput = fwd - bwd;
+
+          if (hasFilm) {
+            if (moveInput !== 0) {
+              const targetVel = moveInput * 0.34;
+              state.vel = lerp(state.vel, targetVel, 1 - Math.exp(-8 * dt));
+              state.travelDir = moveInput;
+              moving = true;
+            } else if (Math.abs(state.vel) > 0.002) {
+              state.vel *= Math.exp(-5 * dt);
+              moving = true;
+            } else {
+              state.vel = 0;
+            }
+
+            if (Math.abs(state.vel) > 0.0005) {
+              const nextPos = clamp(state.pos + state.vel * dt, 0, 6);
+              if (nextPos !== state.pos) {
+                const clipNeeded = getClipForSpan(state.pos, nextPos);
+                if (clipNeeded >= 0 && clipStates[clipNeeded].status === 'ready') {
+                  state.waitingClip = -1;
+                  state.prevPos = state.pos;
+                  state.pos = nextPos;
+                  checkAutoDoorOpen(state.prevPos, state.pos);
+                  state.filmBlend = 0;
+                  state.settled = false;
+                  state.lookTarget = lerp(state.lookTarget, 0, 1 - Math.exp(-5 * dt));
+                  state.dirty = true;
+                } else if (clipNeeded >= 0 && clipStates[clipNeeded].status === 'error') {
+                  state.prevPos = state.pos;
+                  state.pos = nextPos;
+                  state.dirty = true;
+                } else if (clipNeeded >= 0) {
+                  prioritizeClip(clipNeeded);
+                  state.waitingClip = clipNeeded;
+                  state.vel = 0;
+                  updateHint();
+                }
+              } else {
+                state.vel = 0;
+              }
+            }
+
+            // Snap/glide into nearest stop within 0.16 when released
+            if (moveInput === 0 && Math.abs(state.vel) < 0.08 && !state.trip) {
+              const nearest = Math.round(state.pos);
+              const dist = nearest - state.pos;
+              if (Math.abs(dist) > 0.0008 && Math.abs(dist) <= 0.16) {
+                state.pos += dist * (1 - Math.exp(-7 * dt));
+                state.filmBlend = 0;
+                moving = true;
+                state.dirty = true;
+              } else if (Math.abs(dist) <= 0.0008 && Math.abs(state.vel) < 0.01) {
+                state.pos = nearest;
+                state.vel = 0;
+              }
+            }
+          }
+
+          // Check if settled at a stop
+          const nearest = Math.round(state.pos);
+          const atStop = Math.abs(state.pos - nearest) < 0.005 && Math.abs(state.vel) < 0.01;
+          if (atStop) {
+            state.pos = nearest;
+            if (nearest >= 2) state.lastRoom = nearest;
+            if (state.displayedNode !== nearest) {
+              setDisplayedNode(nearest);
+            }
+            if (state.filmBlend < 1) {
+              state.filmBlend = Math.min(1, state.filmBlend + dt / 0.2);
+              state.dirty = true;
+            }
+            if (!state.settled && state.filmBlend >= 0.99) {
+              state.settled = true;
+              updateTabsAndChips(nearest);
+              updateHint();
+              state.dirty = true;
+            }
+          } else {
+            state.settled = false;
+            updateTabsAndChips(nearest);
+          }
+
+          // 3. Look left/right via A/D or ArrowLeft/ArrowRight
+          const lookR = (state.keys.has('d') || state.keys.has('arrowright')) ? 1 : 0;
+          const lookL = (state.keys.has('a') || state.keys.has('arrowleft')) ? 1 : 0;
+          if (state.pos >= 1.9 && (lookR - lookL) !== 0) {
+            const m = getLayoutMetrics();
+            state.lookTarget = clamp(state.lookTarget + (lookR - lookL) * 0.42 * dt, -m.maxLook, m.maxLook);
+            state.dirty = true;
+          }
+        }
+
+        // Smooth look & tilt & parallax
+        const prevLook = state.look;
+        state.look = lerp(state.look, state.lookTarget, 1 - Math.exp(-7 * dt));
+        if (Math.abs(state.look - prevLook) > 0.0001) state.dirty = true;
+
+        if (!state.dragging) {
+          const tx = state.tiltX, ty = state.tiltY;
+          state.tiltX = lerp(state.tiltX, 0, 1 - Math.exp(-8 * dt));
+          state.tiltY = lerp(state.tiltY, 0, 1 - Math.exp(-8 * dt));
+          if (Math.abs(state.tiltX - tx) > 0.0001 || Math.abs(state.tiltY - ty) > 0.0001) state.dirty = true;
+        }
+
+        const ptx = state.parX, pty = state.parY;
+        state.parX = lerp(state.parX, state.mx, 1 - Math.exp(-5 * dt));
+        state.parY = lerp(state.parY, state.my, 1 - Math.exp(-5 * dt));
+        if (Math.abs(state.parX - ptx) > 0.0005 || Math.abs(state.parY - pty) > 0.0005) state.dirty = true;
+
+        // 4. Switch weight easing (rate 7 in to off, 9 out to on)
+        if (!state.trip || state.trip.phase !== 'pre') {
+          SWITCH_KEYS.forEach((key) => {
+            const target = state.switches[key] ? 0 : 1;
+            const cur = state.weights[key];
+            if (Math.abs(target - cur) > 0.0005) {
+              const rate = target > cur ? 7 : 9;
+              state.weights[key] = lerp(cur, target, 1 - Math.exp(-rate * dt));
+              if (Math.abs(state.weights[key] - target) <= 0.0008) state.weights[key] = target;
+              state.dirty = true;
+            }
+          });
+        }
+
+        // Film darkness easing (rate 8)
+        const darkTarget = state.switches.lights ? 0 : 1;
+        if (Math.abs(state.darkAmt - darkTarget) > 0.001) {
+          state.darkAmt = lerp(state.darkAmt, darkTarget, 1 - Math.exp(-8 * dt));
+          if (Math.abs(state.darkAmt - darkTarget) <= 0.001) state.darkAmt = darkTarget;
+          state.dirty = true;
+        }
+
+        // 5. Upload one pending photo only while standing still
+        if (!moving && !state.trip && state.settled && pendingUploads.length > 0) {
+          uploadOnePendingPhoto();
+        }
+
+        // 6. Update minimap & pins & draw if dirty
+        if (state.dirty) {
+          drawFrame();
+          layoutPins();
+          updateMinimap();
+          state.dirty = false;
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      function bindTexUnit(unit, tex) {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tex || fallbackTex);
+      }
+
+      function drawFrame() {
+        if (!gl) return;
+        const m = getLayoutMetrics();
+        const nodeId = clamp(Math.round(state.pos), 0, 6);
+        const node = NODES[nodeId];
+
+        gl.uniform2f(uniforms.uRes, cw, ch);
+        gl.uniform2f(uniforms.uFrameSize, m.fw * dpr, m.fh * dpr);
+        gl.uniform2f(uniforms.uCam, m.cx, m.cy);
+        gl.uniform1f(uniforms.uWide, node.wide ? 1 : 0);
+        gl.uniform1f(uniforms.uIsModel, nodeId === 1 ? 1 : 0);
+        gl.uniform1f(uniforms.uDark, state.darkAmt);
+
+        const showPhoto = state.filmBlend > 0.001;
+        const showFilm = hasFilm && state.filmBlend < 0.999;
+
+        let mode = 0;
+        let texA = null;
+        let texB = null;
+        let frameMix = 0;
+
+        if (showFilm) {
+          let clipId;
+          let localU;
+          if (state.pos >= 6) {
+            clipId = 5;
+            localU = 1;
+          } else if (state.pos <= 0) {
+            clipId = 0;
+            localU = 0;
+          } else {
+            clipId = Math.min(5, Math.floor(state.pos));
+            localU = state.pos - clipId;
+            if (localU === 0 && state.travelDir < 0 && clipId > 0) {
+              clipId -= 1;
+              localU = 1;
+            }
+          }
+
+          const st = clipStates[clipId];
+          if (st && st.status === 'ready' && st.blobs && st.blobs.length > 0) {
+            const mapped = mapClipTable(clipId, localU);
+            const fPos = mapped * (st.blobs.length - 1);
+            const idxA = Math.floor(fPos);
+            const idxB = Math.min(st.blobs.length - 1, idxA + 1);
+            frameMix = fPos - idxA;
+
+            prefetchAhead(clipId, state.travelDir >= 0 ? idxA : idxB, state.travelDir);
+
+            texA = getFrameTexture(clipId, idxA, clipId, idxB);
+            texB = idxB === idxA ? texA : getFrameTexture(clipId, idxB, clipId, idxA);
+
+            if (!texA && texB) texA = texB;
+            if (!texB && texA) texB = texA;
+
+            if (texA && texB) {
+              mode = showPhoto ? 2 : 1;
+              // If still decoding bitmap for exact frame, keep drawing until ready
+            } else {
+              state.dirty = true;
+            }
+          }
+        }
+
+        // Bind photo textures for current node
+        const baseTex = getNodePhotoTex(nodeId, 'base');
+        const lightsTex = getNodePhotoTex(nodeId, 'lights');
+        const ovensTex = getNodePhotoTex(nodeId, 'ovens');
+        const lampsTex = getNodePhotoTex(nodeId, 'lamps');
+        const breadTex = getNodePhotoTex(nodeId, 'bread');
+        const doorTex = getNodePhotoTex(nodeId, 'door');
+        const lightsAltTex = getNodePhotoTex(nodeId, 'lightsAlt');
+
+        bindTexUnit(0, baseTex);
+        bindTexUnit(1, lightsTex);
+        bindTexUnit(2, ovensTex);
+        bindTexUnit(3, lampsTex);
+        bindTexUnit(4, breadTex);
+        bindTexUnit(5, doorTex);
+        bindTexUnit(6, lightsAltTex);
+        bindTexUnit(7, texA || baseTex);
+        bindTexUnit(8, texB || texA || baseTex);
+
+        gl.uniform1f(uniforms.uHasLights, lightsTex ? 1 : 0);
+        gl.uniform1f(uniforms.uHasOvens, ovensTex ? 1 : 0);
+        gl.uniform1f(uniforms.uHasLamps, lampsTex ? 1 : 0);
+        gl.uniform1f(uniforms.uHasBread, breadTex ? 1 : 0);
+        gl.uniform1f(uniforms.uHasDoor, doorTex ? 1 : 0);
+        gl.uniform1f(uniforms.uHasLightsAlt, lightsAltTex ? 1 : 0);
+
+        gl.uniform1f(uniforms.uWLights, state.weights.lights);
+        gl.uniform1f(uniforms.uWOvens, state.weights.ovens);
+        gl.uniform1f(uniforms.uWLamps, state.weights.lamps);
+        gl.uniform1f(uniforms.uWBread, state.weights.bread);
+        gl.uniform1f(uniforms.uWDoor, state.weights.door);
+
+        gl.uniform1f(uniforms.uMode, mode);
+        gl.uniform1f(uniforms.uBlend, state.filmBlend);
+        gl.uniform1f(uniforms.uFrameMix, frameMix);
+
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+
+      /* ---------------- Boot ---------------- */
+
+      function setLoaderProgress(pct) {
+        const clamped = Math.max(state.loaderPct, Math.min(100, pct));
+        state.loaderPct = clamped;
+        loaderFill.style.clipPath = `inset(0 ${100 - clamped}% 0 0)`;
+      }
+
+      async function boot() {
+        handleResize();
+        updateHeading(1, false);
+        buildPinsForNode(1);
+        updateTabsAndChips(1);
+        updateHint();
+        renderBoxPanel();
+        updateMinimap();
+
+        setLoaderProgress(18);
+
+        // Load Bakery base photo + fonts first
+        const bakeryPromise = enqueuePhotoLoad(1, 'base', NODES[1].photos.base, 0).then((img) => {
+          if (img && gl) {
+            const rec = photoStore[1].base;
+            if (rec && !rec.tex) {
+              rec.tex = createTextureFromSource(img);
+              // remove from pendingUploads so we don't upload twice
+              const idx = pendingUploads.findIndex((u) => u.nodeId === 1 && u.key === 'base');
+              if (idx >= 0) pendingUploads.splice(idx, 1);
+            }
+          }
+          setLoaderProgress(72);
+          state.dirty = true;
+        });
+
+        const fontsPromise = Promise.race([
+          Promise.all([
+            document.fonts.load('900 32px Archivo'),
+            document.fonts.load('800 16px Archivo'),
+            document.fonts.load('500 16px Figtree'),
+            document.fonts.load('600 16px Figtree'),
+          ]).then(() => document.fonts.ready).then(() => {
+            setLoaderProgress(88);
+          }),
+          new Promise((r) => setTimeout(r, 2500)),
+        ]);
+
+        // Gentle initial progress feel while loading
+        const progTimer = setInterval(() => {
+          if (state.loaderPct < 60) setLoaderProgress(state.loaderPct + 4);
+        }, 120);
+
+        await Promise.all([bakeryPromise, fontsPromise]);
+        clearInterval(progTimer);
+        setLoaderProgress(100);
+
+        drawFrame();
+        layoutPins();
+        state.ready = true;
+
+        // Wipe loader upward
+        setTimeout(() => {
+          loaderEl.classList.add('done');
+        }, 180);
+
+        // Start background loading for all other photos and clips
+        queueBackgroundPhotos();
+        if (hasFilm) {
+          pumpClipQueue();
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>
